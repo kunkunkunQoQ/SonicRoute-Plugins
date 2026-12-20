@@ -36,6 +36,13 @@
   ],
   "releases": [
     {
+      "version": "1.2.3",
+      "arch": "x64",
+      "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin",
+      "sha256": "bf619b9ba81a0bf71937b74a5e1ba764d5773521a6a81006aab200acee76b90f",
+      "notes": "Removes the opaque page background and makes device cards translucent. Audio logic unchanged. Offline protocol and layout regression passed; Windows visual compositing not independently verified."
+    },
+    {
       "version": "1.2.2",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin",

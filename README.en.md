@@ -27,7 +27,7 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 | Plugin & source | Summary | Category | Min version | Capabilities | Download |
 | --- | --- | --- | --- | --- | --- |
-| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
 
 <a name="plugin-categories"></a>
 
@@ -41,7 +41,7 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 | Plugin | Summary | Author | Compatibility | Download |
 | --- | --- | --- | --- | --- |
-| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
 
 <!-- PLUGINS:END -->
 
