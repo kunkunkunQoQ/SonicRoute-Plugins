@@ -2,7 +2,7 @@ name: Sync plugin lists
 on:
   push:
     branches: [main]
-    paths: ['plugins/**']
+    paths: ['plugins/**', 'featured.json']
 
 permissions:
   contents: write

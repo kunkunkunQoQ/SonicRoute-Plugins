@@ -25,12 +25,14 @@ $Author = Read-Host 'Author'
 $License = Read-Host 'License'
 $Summary = Read-Host 'Summary'
 ./scripts/pack-plugin.ps1 -BuildDir $BuildDir -Arch any -UpdateEntry `
-  -Repo $Repo -Author $Author -License $License -Summary $Summary -Category utility
+  -Repo $Repo -Author $Author -License $License -Summary $Summary -Category utilities
 ```
 
 - **官方维护者** 将源码放到 `official/<id>/`，在打包命令加 `-Official`，新登记可省略 `-Repo`。工具会使用本仓库的 Releases，存在对应源码目录时补上 `sourceDir`。社区条目保持 `official: false`，省略 `sourceDir`。
 - **更新版本** 再次传 `-UpdateEntry`，可加 `-Notes`、`-MinHostVersion`。工具保留旧版本、其他架构和自填字段，替换同版本同架构的资产信息，把本次版本放在最前。未指定时新条目默认 Full 和 Lite、最低版本 `2.20`。提交前按实测结果修正。
 - **手工登记** 也可按 [entry.schema.json](schema/entry.schema.json) 编写。每个 ID 只能有一个 `plugins/<id>/entry.json`。只用小写英文字母开头的稳定 ID。`name` 和 `summary` 作为默认文字，`names` 和 `summaries` 可按 `zh-CN` 和 `en-US` 补充翻译。`permissions` 与清单一致，`entryKind` 写入口扩展名，混合包附加 `+dll`。
+- **固定分类（`category`）** 仅允许以下 6 个值：`audio-dsp`（🎛️ 音频与 DSP / Audio & DSP）、`routing-automation`（🤖 路由与自动化 / Routing & Automation）、`ui-monitoring`（📊 界面与监控 / UI & Monitoring）、`streaming-gaming`（🎮 直播与游戏 / Streaming & Gaming）、`integration`（🔗 外部联动 / Integrations）、`utilities`（🛠️ 实用工具 / Utilities）。
+- **推荐插件（`featured.json`）** 由仓库维护者手动管理，社区 PR 不得修改 `featured.json`，也不得在 `plugins/<id>/entry.json` 中自荐（Schema 会拒绝未知字段）。每项格式为 `{ "id": "<plugin-id>", "reason": { "zh-CN": "...", "en-US": "..." } }`，`reason` 可选。
 - **发布资产** 在对应仓库创建 Tag 为 `<id>-v<version>` 的 Release，上传本次生成的原包。确认每个 `url` 是可以直接下载的公开 HTTPS 地址，SHA-256 为 64 位十六进制。最新版本排首位，每个架构一条记录。打包工具不会代为发布。
 
 ## 3. 检查并提交 PR
@@ -45,11 +47,11 @@ node scripts/validate.mjs --online
 
 离线检查覆盖 Git 文件、规范、目录、权限和源码路径。在线检查逐一下载首个版本的所有架构包，核对 SHA-256，读取 ZIP 根目录的 `plugin.json` 比对 ID、版本、运行时、入口类型和权限，不执行包内代码。用普通 ZIP 的存储或 Deflate 格式，勿加密或使用 ZIP64。
 
-PR 请包含登记文件及生成的中英文列表。官方源码可放在 `official/`，不要向 Git 提交任何编译或打包产物。无需手改 README 的标记区。合入 `main` 时若 `plugins/` 有变化，工作流会自动同步列表，有差异才会提交。
+PR 请包含登记文件及生成的中英文列表。官方源码可放在 `official/`，不要向 Git 提交任何编译或打包产物。无需手改 README 的标记区。合入 `main` 时若 `plugins/` 或 `featured.json` 有变化，工作流会自动同步列表，有差异才会提交。
 
 ## English quick start
 
 1. Start with a [template](templates/). Prepare a clean build folder with `plugin.json` at the root, the required entry files and runtime assets. Use Node.js 20+, Git and PowerShell. Run the commands above from this checkout. No npm install is needed.
-2. Pack with `-Arch any` for portable plugins or `x64` / `arm64` for native code. Use `-UpdateEntry` with your repository URL, author, license, summary and category to create a draft. Keep `official` false for community entries. Review the editions, minimum host version, permissions and translations against the [schema](schema/entry.schema.json).
+2. Pack with `-Arch any` for portable plugins or `x64` / `arm64` for native code. Use `-UpdateEntry` with your repository URL, author, license, summary and category (`audio-dsp`, `routing-automation`, `ui-monitoring`, `streaming-gaming`, `integration`, or `utilities`) to create a draft. Keep `official` false for community entries, and do not modify `featured.json` or add self-recommendation fields to `entry.json` (`featured.json` is maintainer-curated). Review the editions, minimum host version, permissions and translations against the [schema](schema/entry.schema.json).
 3. Test the package in SonicRoute. Publish that exact file in your own repository under tag `<id>-v<version>`. Put the latest version first, one asset per architecture. Run the validation and rendering commands above. Online validation compares the latest packages with their registered hashes and manifests.
 4. Submit `plugins/<id>/entry.json` and the generated README changes. Keep binaries and archives out of Git. The registry tools and templates use [MIT](LICENSE). Each plugin keeps its own license.

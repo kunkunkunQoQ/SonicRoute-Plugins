@@ -4,6 +4,14 @@ import { fileURLToPath } from 'node:url';
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const json = file => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 export const schema = json(root + 'schema/entry.schema.json');
+export const categories = [
+  { id: 'audio-dsp', emoji: '🎛️', 'zh-CN': '音频与 DSP', 'en-US': 'Audio & DSP' },
+  { id: 'routing-automation', emoji: '🤖', 'zh-CN': '路由与自动化', 'en-US': 'Routing & Automation' },
+  { id: 'ui-monitoring', emoji: '📊', 'zh-CN': '界面与监控', 'en-US': 'UI & Monitoring' },
+  { id: 'streaming-gaming', emoji: '🎮', 'zh-CN': '直播与游戏', 'en-US': 'Streaming & Gaming' },
+  { id: 'integration', emoji: '🔗', 'zh-CN': '外部联动', 'en-US': 'Integrations' },
+  { id: 'utilities', emoji: '🛠️', 'zh-CN': '实用工具', 'en-US': 'Utilities' }
+];
 export const latest = entry => entry.releases.filter(r => r.version === entry.releases[0].version);
 
 export function check(ok, message) {
@@ -70,11 +78,32 @@ export function validateEntry(entry, id) {
 }
 
 export function entries() {
+  check(schema.properties.category.enum.join() === categories.map(c => c.id).join(), 'Category enum does not match catalog categories');
   return readdirSync(root + 'plugins').filter(id => id !== '.gitkeep').sort().map(id => {
     const dir = root + 'plugins/' + id;
     check(lstatSync(dir).isDirectory() && readdirSync(dir).join() === 'entry.json', `Expected only plugins/${id}/entry.json`);
     const entry = json(dir + '/entry.json');
     validateEntry(entry, id);
     return entry;
+  });
+}
+
+export function featuredEntries(list) {
+  const raw = json(root + 'featured.json');
+  check(Array.isArray(raw), 'featured.json: expected array');
+  const byId = new Map(list.map(entry => [entry.id, entry]));
+  const seen = new Set();
+  const reasonRule = { type: 'object', additionalProperties: { $ref: '#/$defs/text' } };
+  return raw.map((item, i) => {
+    const at = `featured.json[${i}]`;
+    check(item !== null && typeof item === 'object' && !Array.isArray(item), `${at}: expected object`);
+    for (const key of Object.keys(item)) check(key === 'id' || key === 'reason', `${at}: unknown field ${key}`);
+    check(Object.hasOwn(item, 'id'), `${at}: missing id`);
+    field(item.id, schema.properties.id, `${at}.id`);
+    check(!seen.has(item.id), `${at}: duplicate featured id ${item.id}`);
+    check(byId.has(item.id), `${at}: plugin ${item.id} not found in plugins/`);
+    if (Object.hasOwn(item, 'reason')) field(item.reason, reasonRule, `${at}.reason`);
+    seen.add(item.id);
+    return { entry: byId.get(item.id), reason: item.reason };
   });
 }

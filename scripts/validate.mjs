@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
-import { check, entries, latest, root } from './catalog.mjs';
+import { check, entries, featuredEntries, latest, root } from './catalog.mjs';
 import { limit, readPackage, sha256 } from './package.mjs';
 
 function checkFiles() {
@@ -53,9 +53,10 @@ async function verify(entry, release) {
 try {
   checkFiles();
   const list = entries();
+  const featured = featuredEntries(list);
   const online = process.argv.includes('--online');
   if (online) for (const entry of list) for (const release of latest(entry)) await verify(entry, release);
-  console.log(`Validated ${list.length} plugin(s) (${online ? 'online' : 'offline'}).`);
+  console.log(`Validated ${list.length} plugin(s), ${featured.length} featured (${online ? 'online' : 'offline'}).`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

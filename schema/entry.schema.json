@@ -15,7 +15,7 @@
     "author": { "$ref": "#/$defs/text" },
     "repo": { "$ref": "#/$defs/https" },
     "license": { "$ref": "#/$defs/text" },
-    "category": { "enum": ["dsp", "recording", "ui", "theme", "automation", "integration", "utility"] },
+    "category": { "enum": ["audio-dsp", "routing-automation", "ui-monitoring", "streaming-gaming", "integration", "utilities"] },
     "runtime": { "enum": ["declarative", "process", "native_dsp", "hybrid"] },
     "entryKind": { "enum": ["declarative", "exe", "ps1", "py", "js", "mjs", "dll", "exe+dll", "ps1+dll", "py+dll", "js+dll", "mjs+dll"] },
     "editions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["Full", "Lite"] } },

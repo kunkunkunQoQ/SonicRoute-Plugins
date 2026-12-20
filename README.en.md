@@ -1,37 +1,119 @@
-# SonicRoute plugin directory
+<!-- Auto-updated plugin list via scripts/render-readme.mjs -->
+# 🧩 SonicRoute Plugins
 
-[简体中文](README.md) · **English** · [SonicRoute](https://github.com/kunkunkunQoQ/SonicRoute)
+[简体中文](README.md) | **English**
 
-Find official and community plugins for SonicRoute on Windows. Use a build with a **Plugins** page. These templates target **2.20 Beta · API 1**. Full and Lite manage installations and permissions separately.
+[![Compatibility: SonicRoute 2.20+](https://img.shields.io/static/v1?label=Compatibility&message=SonicRoute+2.20%2B&color=34A853&logo=github&logoColor=white)](https://github.com/kunkunkunQoQ/SonicRoute) [![License: MIT](https://img.shields.io/static/v1?label=License&message=MIT&color=blue)](LICENSE) [![Platform: Windows 10 | 11](https://img.shields.io/static/v1?label=Platform&message=Windows+10+%7C+11&color=blue)](https://github.com/kunkunkunQoQ/SonicRoute) [![Architecture: x64 | ARM64](https://img.shields.io/static/v1?label=Architecture&message=x64+%7C+ARM64&color=orange)](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases) [![Support on Afdian](https://img.shields.io/static/v1?label=&message=Support+on+Afdian&color=946CE6&logo=afdian&logoColor=white)](https://afdian.com/a/koukou021)
 
-## Install in three steps
+**Native plugin directory and official reference implementations for SonicRoute.**
 
-1. **Drop the package onto Plugins.** Download the `.srplugin` for your host architecture below. Drag it onto the Plugins page. During development you can also drop a folder with `plugin.json` at its root.
-2. **Review permissions.** Click the plugin name to see the registry entry. Check the publisher, SHA-256, version, runtime and requested permissions. Importing the same ID replaces the installed copy.
-3. **Enable the plugin.** New installs start disabled. Click **Enable** once you trust the package. Scripts need the matching interpreter. For DSP, select a target on the plugin card.
+This repository provides official plugin sources, a community plugin index, and manual installation instructions for SonicRoute on Windows, along with starter templates and zero-dependency validation scripts. Full and Lite manage plugin installations and permissions separately.
 
-> **Safety** · A listing and a matching hash do not guarantee safe code. Processes and scripts run with your user privileges. DLLs run inside SonicRoute. Only install packages you trust. For recovery, exit the affected edition, run `SonicRoute.exe --safe-mode --main`, then disable or remove the suspect plugin.
+📥 [Download plugins](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases) · [Featured](#featured-plugins) · [Official](#official-plugins) · [Categories](#plugin-categories) · [Quick start](#quick-start) · [Submit a plugin](#submit-plugin) · [SonicRoute](https://github.com/kunkunkunQoQ/SonicRoute) · [Support SonicRoute](https://afdian.com/a/koukou021)
 
-## Build a plugin with AI
-
-Pick one of the [six starter templates](templates/). Give your AI assistant the [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) and your requirements. Check permissions and interfaces against the [plugin protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md). Browse the [official source directory](official/) for reference implementations.
-
-[Packaging and submissions](CONTRIBUTING.md) · [Suggest a plugin or report an issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose)
-
-## Plugin list
+SonicRoute 2.20+ · Pure native architecture (no WebView) · Open-source official code · Manual install & permission review
 
 <!-- PLUGINS:START -->
 
-### Official plugins
+<a name="featured-plugins"></a>
 
-No official plugins have been published yet. Try the [starter templates](templates/).
+## 🌟 Featured Plugins
 
-### Community plugins
+No featured plugins yet. The featured list is curated by repository maintainers in [`featured.json`](featured.json).
 
-No community plugins yet. [List your plugin](CONTRIBUTING.md).
+<a name="official-plugins"></a>
+
+## ⭐ Official Plugins (Reference Source Included)
+
+No official plugins have been published yet. See the [starter templates](templates/) and [official source directory](official/).
+
+<a name="plugin-categories"></a>
+
+## 📂 Browse by Category
+
+🎛️ [Audio & DSP](#cat-audio-dsp) (0) · 🤖 [Routing & Automation](#cat-routing-automation) (0) · 📊 [UI & Monitoring](#cat-ui-monitoring) (0) · 🎮 [Streaming & Gaming](#cat-streaming-gaming) (0) · 🔗 [Integrations](#cat-integration) (0) · 🛠️ [Utilities](#cat-utilities) (0)
+
+No plugins listed yet. Check the [starter templates](templates/) and [submission guide](CONTRIBUTING.md) to list the first plugin.
 
 <!-- PLUGINS:END -->
 
-## License
+<a name="install"></a>
 
-The scripts and templates in this repository use the [MIT License](LICENSE). Each plugin has its own license, listed in its entry and source repository. Download packages from the author's Releases.
+## 🚀 Installation & Safety
+
+Plugin packages are distributed from their own GitHub Releases. Download the `.srplugin` archive matching your host architecture (`any`, `x64`, or `arm64`).
+
+> [!NOTE]
+> This repository does not host an online store, and SonicRoute does not fetch this directory or auto-update plugins over the network. Download, import, and approve plugins manually.
+
+> [!WARNING]
+> Community plugins are maintained by third parties. A listing or matching SHA-256 does not mean the code has been security-audited. Processes and scripts run with your user privileges, and DLLs run inside the SonicRoute process. Check the publisher, requested permissions, and SHA-256 in SonicRoute before installing any `.srplugin`, and only install packages from sources you trust. If startup fails, exit the affected edition, run `SonicRoute.exe --safe-mode --main`, and disable or remove the suspect plugin.
+
+<a name="quick-start"></a>
+
+### 🏁 Quick start
+
+1. **Download the package.** Pick the `.srplugin` matching your host architecture (`any`, `x64`, or `arm64`) from the lists above and drag it onto SonicRoute's **Plugins** page. During development, you can also drop a folder with `plugin.json` at its root.
+2. **Review permissions and SHA-256.** Click the plugin name to inspect `entry.json`, verifying the publisher, SHA-256, version, runtime, and requested permissions. Importing the same ID replaces the installed copy.
+3. **Enable manually.** Newly installed plugins start disabled. Click **Enable** once you trust the package. Script plugins require the matching interpreter, and DSP plugins need a processing target selected on the plugin card.
+
+<a name="submit-plugin"></a>
+
+## 🛠️ Develop & Submit a Plugin
+
+Start from one of the [six starter templates](templates/), give your AI assistant the [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) alongside your requirements, and check permissions and interfaces against the [plugin protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md). Browse the [official source directory](official/) for reference implementations.
+
+Before submitting a community plugin, publish the packed `.srplugin` to your own repository's GitHub Releases (tag `<id>-v<version>`), then open a PR adding `plugins/<id>/entry.json` following the [packaging and submission guide](CONTRIBUTING.md). `featured.json` is maintained exclusively by repository maintainers; community PRs must not self-nominate.
+
+<details>
+<summary>Directory conventions and <code>entry.json</code> quick reference</summary>
+
+- `plugins/<id>/entry.json`: One registry entry per plugin, containing only `entry.json`. Never commit `.srplugin`, `.dll`, `.exe`, or other binary artifacts to Git.
+- `official/<id>/`: Official reference sources only. Community entries keep `official: false` and omit `sourceDir`.
+- `featured.json`: Root-level featured list curated by maintainers. Each item accepts `id` and optional `reason` (`zh-CN` / `en-US`).
+- Required fields: `id`, `official`, `name`, `summary`, `author`, `repo`, `license`, `category`, `runtime`, `entryKind`, `editions`, `minHostVersion`, `permissions`, `releases`.
+- Fixed categories (`category`): `audio-dsp` (Audio & DSP), `routing-automation` (Routing & Automation), `ui-monitoring` (UI & Monitoring), `streaming-gaming` (Streaming & Gaming), `integration` (Integrations), `utilities` (Utilities).
+- Validation commands: `node scripts/validate.mjs` and `node scripts/render-readme.mjs --check` (add `--online` after publishing the Release).
+
+</details>
+
+<a name="faq"></a>
+
+## ❓ Common Questions
+
+**Does SonicRoute automatically download or update plugins from this repository?**
+
+No. SonicRoute does not include an online plugin store and does not fetch this directory over the network. Download `.srplugin` files manually from the corresponding GitHub Releases, drop them onto **Plugins**, and enable them after reviewing permissions.
+
+**Are plugins shared between Full and Lite editions?**
+
+Installations and permissions are isolated per edition. If a plugin lists both `Full` and `Lite` in `editions`, import and approve it in each edition separately. Plugins that list only one edition should be used in that edition.
+
+**What is the difference between script plugins and native DLL plugins?**
+
+Declarative plugins contain JSON configuration only. Script and process plugins run as separate processes with your user privileges and require the corresponding interpreter (such as Python, PowerShell, or Node.js). DLLs in native DSP or hybrid plugins load directly inside the SonicRoute process and must match the host architecture (`x64` or `arm64`).
+
+**What should I do if a plugin prevents SonicRoute from starting?**
+
+Exit the affected SonicRoute edition, run `SonicRoute.exe --safe-mode --main` from a terminal to enter safe mode, and then disable or remove the suspect plugin.
+
+**How can a plugin be added to Featured Plugins?**
+
+[`featured.json`](featured.json) is curated manually by repository maintainers based on usefulness, code transparency, and maintenance status. Community PRs must not self-nominate in `entry.json` or `featured.json`. List the plugin first using the [submission guide](CONTRIBUTING.md), or open an [Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) to suggest it.
+
+<a name="docs"></a>
+
+## 📚 Documentation & Links
+
+| Topic | Links |
+| --- | --- |
+| Packaging, registration, and PR workflow | [Packaging and submissions](CONTRIBUTING.md) · [`entry.schema.json`](schema/entry.schema.json) |
+| Starter templates and official source | [Starter templates](templates/) · [Official source directory](official/) |
+| Host protocol and AI development guide | [API 1 protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md) · [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) |
+| Report an issue or suggest a plugin | [Open an Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) · [SonicRoute](https://github.com/kunkunkunQoQ/SonicRoute) |
+
+<a name="license"></a>
+
+## 📜 License
+
+The scripts, schema, and templates in this repository use the [MIT License](LICENSE). Each plugin uses the license listed in its `entry.json` and source repository; packages are hosted on each author's GitHub Releases.

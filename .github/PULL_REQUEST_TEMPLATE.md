@@ -4,7 +4,7 @@
 
 ## 核对清单 · Checklist
 
-- [ ] 社区登记使用 `official: false`。Community entries never claim official status.
+- [ ] 社区登记使用 `official: false`，未修改 `featured.json` 或在 `entry.json` 中自荐。Community entries keep `official: false` and do not modify `featured.json` or self-nominate in `entry.json`.
 - [ ] 已说明权限、运行时、依赖、适用版型和实测范围。Document permissions, runtime, dependencies, editions and actual tests.
 - [ ] 新包可以公开下载，哈希与根清单一致。Release URLs, hashes and root manifests match.
 - [ ] 仅提交源码、登记信息或文档，未提交打包和编译产物。No binaries or packages.
