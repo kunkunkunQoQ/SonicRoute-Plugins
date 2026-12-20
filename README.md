@@ -25,15 +25,23 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 ## ⭐ 官方插件（含参考源码）
 
-暂无已发布的官方插件。可先查看[起步模板](templates/)与[官方源码目录](official/)。
+| 插件与源码 | 简介 | 分类 | 最低版本 | 能力标签 | 下载 |
+| --- | --- | --- | --- | --- | --- |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · [源码](official/endpoint.mirror.tap/) | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（1.2.2 预发布版）。 | [🤖 路由与自动化](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <a name="plugin-categories"></a>
 
 ## 📂 插件分类
 
-🎛️ [音频与 DSP](#cat-audio-dsp) (0) · 🤖 [路由与自动化](#cat-routing-automation) (0) · 📊 [界面与监控](#cat-ui-monitoring) (0) · 🎮 [直播与游戏](#cat-streaming-gaming) (0) · 🔗 [外部联动](#cat-integration) (0) · 🛠️ [实用工具](#cat-utilities) (0)
+🎛️ [音频与 DSP](#cat-audio-dsp) (0) · 🤖 [路由与自动化](#cat-routing-automation) (1) · 📊 [界面与监控](#cat-ui-monitoring) (0) · 🎮 [直播与游戏](#cat-streaming-gaming) (0) · 🔗 [外部联动](#cat-integration) (0) · 🛠️ [实用工具](#cat-utilities) (0)
 
-暂无已登记插件。欢迎参考[起步模板](templates/)与[提交指南](CONTRIBUTING.md)登记第一个插件。
+<a name="cat-routing-automation"></a>
+
+### 🤖 路由与自动化
+
+| 插件 | 简介 | 作者 | 兼容性 | 下载 |
+| --- | --- | --- | --- | --- |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · ⭐ 官方 | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（1.2.2 预发布版）。 | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <!-- PLUGINS:END -->
 

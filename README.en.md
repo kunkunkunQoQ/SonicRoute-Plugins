@@ -25,15 +25,23 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 ## ⭐ Official Plugins (Reference Source Included)
 
-No official plugins have been published yet. See the [starter templates](templates/) and [official source directory](official/).
+| Plugin & source | Summary | Category | Min version | Capabilities | Download |
+| --- | --- | --- | --- | --- | --- |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (1.2.2 prerelease). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <a name="plugin-categories"></a>
 
 ## 📂 Browse by Category
 
-🎛️ [Audio & DSP](#cat-audio-dsp) (0) · 🤖 [Routing & Automation](#cat-routing-automation) (0) · 📊 [UI & Monitoring](#cat-ui-monitoring) (0) · 🎮 [Streaming & Gaming](#cat-streaming-gaming) (0) · 🔗 [Integrations](#cat-integration) (0) · 🛠️ [Utilities](#cat-utilities) (0)
+🎛️ [Audio & DSP](#cat-audio-dsp) (0) · 🤖 [Routing & Automation](#cat-routing-automation) (1) · 📊 [UI & Monitoring](#cat-ui-monitoring) (0) · 🎮 [Streaming & Gaming](#cat-streaming-gaming) (0) · 🔗 [Integrations](#cat-integration) (0) · 🛠️ [Utilities](#cat-utilities) (0)
 
-No plugins listed yet. Check the [starter templates](templates/) and [submission guide](CONTRIBUTING.md) to list the first plugin.
+<a name="cat-routing-automation"></a>
+
+### 🤖 Routing & Automation
+
+| Plugin | Summary | Author | Compatibility | Download |
+| --- | --- | --- | --- | --- |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (1.2.2 prerelease). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <!-- PLUGINS:END -->
 

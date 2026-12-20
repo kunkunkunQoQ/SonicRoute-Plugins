@@ -1,0 +1,47 @@
+{
+  "id": "endpoint.mirror.tap",
+  "official": true,
+  "sourceDir": "official/endpoint.mirror.tap",
+  "name": "Endpoint Mirror",
+  "names": {
+    "zh-CN": "设备跟播",
+    "zh-TW": "裝置跟播",
+    "en-US": "Endpoint Mirror"
+  },
+  "summary": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (1.2.2 prerelease).",
+  "summaries": {
+    "zh-CN": "选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（1.2.2 预发布版）。",
+    "en-US": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (1.2.2 prerelease)."
+  },
+  "author": "kunkunkunQoQ",
+  "repo": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins",
+  "license": "MIT",
+  "category": "routing-automation",
+  "runtime": "process",
+  "entryKind": "exe",
+  "editions": [
+    "Full",
+    "Lite"
+  ],
+  "minHostVersion": "2.20",
+  "permissions": [
+    "ui.page",
+    "audio_sink",
+    "audio.analysis",
+    "audio.background"
+  ],
+  "tags": [
+    "prerelease",
+    "wasapi",
+    "loopback"
+  ],
+  "releases": [
+    {
+      "version": "1.2.2",
+      "arch": "x64",
+      "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin",
+      "sha256": "ed6c783f31837992880011b3076a61cf7d94da3e9abe4cc08e25dd7c0e78f9a0",
+      "notes": "1.2.2 prerelease: verifies host source identifier and stops if a selected endpoint disconnects on refresh. Offline protocol, ring-buffer, and layout checks passed; Windows host import, dual-device playback, and end-to-end latency are not yet verified."
+    }
+  ]
+}
