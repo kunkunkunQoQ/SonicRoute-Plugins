@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "starter.script-node",
+  "name": "Node.js starter",
+  "version": "1.0.0",
+  "runtime": "process",
+  "entry": "main.mjs",
+  "permissions": [
+    "osd.show"
+  ],
+  "nodes": []
+}

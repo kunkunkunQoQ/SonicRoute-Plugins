@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SonicRoute plugin registry entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "official", "name", "summary", "author", "repo", "license", "category", "runtime", "entryKind", "editions", "minHostVersion", "permissions", "releases"],
+  "properties": {
+    "id": { "type": "string", "maxLength": 64, "pattern": "^(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\\.|$))(?!.*\\.\\.)(?!.*\\.$)[a-z][a-z0-9._-]*$" },
+    "official": { "type": "boolean" },
+    "sourceDir": { "type": "string", "pattern": "^official/[a-z][a-z0-9._-]*$" },
+    "name": { "$ref": "#/$defs/label" },
+    "names": { "type": "object", "additionalProperties": { "$ref": "#/$defs/label" } },
+    "summary": { "$ref": "#/$defs/text" },
+    "summaries": { "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+    "author": { "$ref": "#/$defs/text" },
+    "repo": { "$ref": "#/$defs/https" },
+    "license": { "$ref": "#/$defs/text" },
+    "category": { "enum": ["dsp", "recording", "ui", "theme", "automation", "integration", "utility"] },
+    "runtime": { "enum": ["declarative", "process", "native_dsp", "hybrid"] },
+    "entryKind": { "enum": ["declarative", "exe", "ps1", "py", "js", "mjs", "dll", "exe+dll", "ps1+dll", "py+dll", "js+dll", "mjs+dll"] },
+    "editions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["Full", "Lite"] } },
+    "minHostVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$" },
+    "permissions": {
+      "type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true,
+      "items": { "enum": [
+        "ui.page", "ui.visuals", "ui.modify_existing", "ui.shell", "osd.show", "events.subscribe",
+        "control", "control.read", "control.write", "audio.analysis", "audio.capture", "audio.background",
+        "plugins.connect", "audio_sink", "audio_source", "audio_dsp", "driver_installer",
+        "automation_trigger", "automation_action", "automation_condition"
+      ] }
+    },
+    "tags": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+    "releases": {
+      "description": "Newest version first. One asset per version and architecture.",
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["version", "arch", "url", "sha256"],
+        "properties": {
+          "version": { "type": "string", "maxLength": 96, "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$" },
+          "arch": { "enum": ["x64", "arm64", "any"] },
+          "url": { "$ref": "#/$defs/https" },
+          "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  },
+  "if": { "required": ["sourceDir"] },
+  "then": { "properties": { "official": { "const": true } } },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "label": { "type": "string", "maxLength": 96, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+$" },
+    "https": { "type": "string", "format": "uri", "pattern": "^https://[^\\s/]+(?:/\\S*)?$" }
+  }
+}

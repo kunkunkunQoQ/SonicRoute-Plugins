@@ -1,0 +1,45 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory, Position=0)][string]$BuildDir,
+    [ValidateSet('x64','arm64','any')][string]$Arch = 'any',
+    [string]$OutputDir = "$PSScriptRoot/../dist",
+    [switch]$UpdateEntry, [switch]$Official,
+    [string]$Repo, [string]$Author, [string]$License, [string]$Summary,
+    [string]$Category, [string]$MinHostVersion, [string]$Notes
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$source = Get-Item -LiteralPath $BuildDir
+if (!(Test-Path -LiteralPath (Join-Path $source.FullName 'plugin.json') -PathType Leaf)) {
+    throw 'BuildDir must directly contain plugin.json'
+}
+
+# Walk only the build directory. Never follow links or bundle previous packages.
+function Add-PluginFiles($directory, $prefix) {
+    foreach ($item in Get-ChildItem -LiteralPath $directory -Force) {
+        if ($item.Name -match '^(\.|__pycache__$|node_modules$|obj$|Thumbs\.db$)|\.(pdb|ilk|lib|obj|exp|log|tmp|bak|pyc|zip|srplugin|7z|rar|c|h|cpp|cs|csproj|slnx?)$') { continue }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Link: $item" }
+        $name = $prefix + $item.Name
+        if ($item.PSIsContainer) {
+            Add-PluginFiles $item.FullName "$name/"
+        } else {
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $item.FullName, $name)
+        }
+    }
+}
+
+$out = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
+$temp = Join-Path $out.FullName ('.' + [guid]::NewGuid() + '.tmp')
+try {
+    $archive = [IO.Compression.ZipFile]::Open($temp, 'Create')
+    try { Add-PluginFiles $source.FullName '' } finally { $archive.Dispose() }
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
+    @{
+        arch = $Arch.ToLowerInvariant(); update = $UpdateEntry.IsPresent; official = $Official.IsPresent
+        repo = $Repo; author = $Author; license = $License; summary = $Summary
+        category = $Category; minHostVersion = $MinHostVersion; notes = $Notes
+    } | ConvertTo-Json -Compress | & node "$PSScriptRoot/pack.mjs" $temp
+    if ($LASTEXITCODE) { throw 'Plugin packaging failed' }
+} finally {
+    if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+}

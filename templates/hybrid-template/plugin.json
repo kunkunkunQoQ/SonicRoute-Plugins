@@ -1,0 +1,20 @@
+{
+  "api": 1,
+  "id": "starter.hybrid-template",
+  "name": "Hybrid starter",
+  "version": "1.0.0",
+  "runtime": "hybrid",
+  "entry": "main.mjs",
+  "dspEntry": "gain.dll",
+  "permissions": [
+    "osd.show",
+    "audio_dsp"
+  ],
+  "nodes": [
+    {
+      "id": "gain",
+      "kind": "audio_dsp",
+      "name": "Gain"
+    }
+  ]
+}

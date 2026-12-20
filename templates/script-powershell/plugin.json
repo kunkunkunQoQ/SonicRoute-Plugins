@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "starter.script-powershell",
+  "name": "PowerShell starter",
+  "version": "1.0.0",
+  "runtime": "process",
+  "entry": "main.ps1",
+  "permissions": [
+    "osd.show"
+  ],
+  "nodes": []
+}

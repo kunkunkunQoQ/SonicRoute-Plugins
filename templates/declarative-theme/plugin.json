@@ -1,0 +1,29 @@
+{
+  "api": 1,
+  "id": "starter.declarative-theme",
+  "name": "Quick access",
+  "names": { "zh-CN": "快捷操作" },
+  "version": "1.0.0",
+  "runtime": "declarative",
+  "permissions": ["ui.visuals", "ui.page"],
+  "ui": {
+    "theme": { "accent": "#087D77", "radius": 10 },
+    "views": [{
+      "id": "quick",
+      "slot": "main.sidebar",
+      "title": "Quick access",
+      "titles": { "zh-CN": "快捷操作" },
+      "root": {
+        "type": "column", "padding": 16, "gap": 8,
+        "children": [
+          { "type": "accent_button", "text": "Apps · 应用", "height": 40, "onClick": "apps" },
+          { "type": "button", "text": "Automation · 自动化", "height": 40, "onClick": "rules" }
+        ]
+      }
+    }],
+    "actions": {
+      "apps": { "type": "openPage", "value": "host:apps" },
+      "rules": { "type": "openPage", "value": "host:automation" }
+    }
+  }
+}

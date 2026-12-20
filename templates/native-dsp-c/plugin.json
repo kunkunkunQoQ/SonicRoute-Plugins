@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "starter.native-dsp-c",
+  "name": "C DSP starter",
+  "version": "1.0.0",
+  "runtime": "native_dsp",
+  "entry": "gain.dll",
+  "permissions": [
+    "audio_dsp"
+  ],
+  "nodes": [
+    {
+      "id": "gain",
+      "kind": "audio_dsp",
+      "name": "Gain"
+    }
+  ]
+}

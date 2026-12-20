@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "starter.script-python",
+  "name": "Python starter",
+  "version": "1.0.0",
+  "runtime": "process",
+  "entry": "main.py",
+  "permissions": [
+    "osd.show"
+  ],
+  "nodes": []
+}
