@@ -2,7 +2,7 @@ using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
-using NAudio.CoreAudioApi;
+
 using NAudio.Wave;
 
 internal sealed unsafe class Ring
@@ -28,10 +28,10 @@ internal sealed unsafe class Ring
 }
 internal sealed class Mirror : IDisposable
 {
-    readonly MMDeviceEnumerator devices = new();
+
     readonly CancellationTokenSource cancel = new();
-    MMDevice? source, target;
-    WasapiOut? render;
+    string? source, target;
+    NativeOutput? render;
     Exception? fault;
     int received, congested;
     public bool Received => Volatile.Read(ref received) != 0;
@@ -43,8 +43,7 @@ internal sealed class Mirror : IDisposable
     {
         if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b) || string.Equals(a,b,StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("请选择两台不同的播放设备");
-        source = devices.GetDevice(a); target = devices.GetDevice(b);
-        if(source.DataFlow != DataFlow.Render || target.DataFlow != DataFlow.Render) throw new IOException("仅支持播放设备");
+        source = a; target = b;
         CheckDevices();
         var pcm = new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(48000,2)) { BufferDuration = TimeSpan.FromMilliseconds(230), DiscardOnBufferOverflow = true, ReadFully = true };
         var map = MemoryMappedFile.OpenExisting(mapName, MemoryMappedFileRights.ReadWrite);
@@ -54,10 +53,8 @@ internal sealed class Mirror : IDisposable
         {
             signal = EventWaitHandle.OpenExisting(signalName);
             view = map.CreateViewAccessor(0,Ring.Bytes,MemoryMappedFileAccess.ReadWrite);
-            render = new WasapiOut(target, AudioClientShareMode.Shared, true, 45);
-            render.Init(pcm);
-            render.PlaybackStopped += (_,e) => Fail(e.Exception ?? new IOException("跟播设备播放已停止"));
-            render.Play();
+            render = new NativeOutput(target, pcm, Fail);
+            render.Start();
             var signalOwned = signal; var viewOwned = view;
             consumer = Task.Factory.StartNew(() => ReadRing(map,viewOwned,signalOwned,pcm), CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
         }
@@ -96,15 +93,14 @@ internal sealed class Mirror : IDisposable
     }
     public void CheckDevices()
     {
-        if(source?.State != DeviceState.Active || target?.State != DeviceState.Active) throw new IOException("播放设备已断开");
+        if(source is null || target is null || !CoreAudio.IsActive(source) || !CoreAudio.IsActive(target)) throw new IOException("播放设备已断开");
     }
     public void Dispose()
     {
         cancel.Cancel();
         try { consumer?.GetAwaiter().GetResult(); } catch { }
-        try { render?.Stop(); } catch { }
         try { render?.Dispose(); } catch { }
-        source?.Dispose(); target?.Dispose(); devices.Dispose(); cancel.Dispose();
+        cancel.Dispose();
     }
 }
 internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevices = null)
@@ -121,7 +117,8 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
     const string Sink = "tap";
     Dictionary<string,string> options = new(StringComparer.Ordinal);
     static string Str(JsonElement j,string name)=>j.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()??"":"";
-    async Task Send(object v)=>await output.WriteLineAsync(JsonSerializer.Serialize(v)).WaitAsync(TimeSpan.FromSeconds(2));
+    static Dictionary<string,object?> J(params (string Key, object? Value)[] fields) => Wire.Object(fields);
+    async Task Send(object v)=>await output.WriteLineAsync(Wire.Encode(v)).WaitAsync(TimeSpan.FromSeconds(2));
     void Load()
     {
         try { if(dir.Length==0)return; var p=Path.Combine(dir,"selection.json"); if(!File.Exists(p)||new FileInfo(p).Length>8192)return;
@@ -131,13 +128,13 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
     bool Save()
     {
         try { if(dir.Length==0)return false; var p=Path.Combine(dir,"selection.json");
-            File.WriteAllText(p+".tmp",JsonSerializer.Serialize(new {a,b})); File.Move(p+".tmp",p,true);return true;
+            File.WriteAllText(p+".tmp",Wire.Encode(J(("a",a),("b",b)))); File.Move(p+".tmp",p,true);return true;
         } catch {return false;}
     }
     string Desc(string id)
     {
         if(id.Length==0)return "未选择";
-        try { using var mm=new MMDeviceEnumerator(); using var dev=mm.GetDevice(id);return dev.State==DeviceState.Active?dev.FriendlyName:"已断开 · "+dev.FriendlyName; }
+        try { var device = CoreAudio.Describe(id); return device.Active ? device.Name : "已断开 · " + device.Name; }
         catch {return "所选设备不可用";}
     }
     void Enumerate()
@@ -146,18 +143,13 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
         var fresh=new Dictionary<string,string>(StringComparer.Ordinal);
         try
         {
-            using var mm=new MMDeviceEnumerator();
-            var endpoints=mm.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active);
-            foreach (var device in endpoints)
+            foreach (var device in CoreAudio.Enumerate())
             {
-                using(device)
-                {
                     if(fresh.Count>=63) continue;
-                    string name=device.FriendlyName;
+                    string name=device.Name;
                     if(name.Length>52)name=name[..52];
                     string key=$"{fresh.Count+1:D2} · {name}";
-                    fresh.Add(key,device.ID);
-                }
+                    fresh.Add(key,device.Id);
             }
         } catch {fresh.Clear();}
         options=fresh;
@@ -165,21 +157,21 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
     object Picker(string id,string selected)
     {
         string name=options.FirstOrDefault(v=>string.Equals(v.Value,selected,StringComparison.OrdinalIgnoreCase)).Key ?? "请选择";
-        return new{type="select",id,height=36,text=name,value=name,options=new[]{"请选择"}.Concat(options.Keys).ToArray(),onChange=id,disabled=options.Count==0};
+        return J(("type","select"),("id",id),("height",36),("text",name),("value",name),("options",new[]{"请选择"}.Concat(options.Keys).ToArray()),("onChange",id),("disabled",options.Count==0));
     }
     object Endpoint(string id, string title, string picked, string role)
     {
         bool missing = picked.Length != 0 && !options.Values.Contains(picked, StringComparer.OrdinalIgnoreCase);
         var items = new List<object>{
-            new {type="row",height=24,gap=9,children=new object[]{
-                new {type="icon",icon="Speaker",width=18,height=20,style=new{color="@accent"}},
-                new {type="text",text=title,weight=1,wrap=true,style=new{fontSize=15,fontWeight=600}},
-                new {type="badge",text=role}
-            }},
+            J(("type","row"),("height",24),("gap",9),("children",new object[]{
+                J(("type","icon"),("icon","Speaker"),("width",18),("height",20),("style",J(("color","@accent")))),
+                J(("type","text"),("text",title),("weight",1),("wrap",true),("style",J(("fontSize",15),("fontWeight",600)))),
+                J(("type","badge"),("text",role))
+            })),
             Picker(id,picked)
         };
-        if (missing) items.Add(new{type="text",height=32,text=Desc(picked),wrap=true,style=new{color="@fail"}});
-        return new {type="card",height=missing?136:96,padding=12,gap=8,style=new{background="#26808080",border="@border",stroke=1,radius=10,clip=true},children=items};
+        if (missing) items.Add(J(("type","text"),("height",32),("text",Desc(picked)),("wrap",true),("style",J(("color","@fail")))));
+        return J(("type","card"),("height",missing?136:96),("padding",12),("gap",8),("style",J(("background","#26808080"),("border","@border"),("stroke",1),("radius",10),("clip",true))),("children",items));
     }
     async Task View()
     {
@@ -189,35 +181,33 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
             && options.Values.Contains(a,StringComparer.OrdinalIgnoreCase) && options.Values.Contains(b,StringComparer.OrdinalIgnoreCase);
         bool failed = label.StartsWith("启动失败",StringComparison.Ordinal) || label.StartsWith("已停止 ·",StringComparison.Ordinal);
         var nodes = new List<object>{
-            new {type="row",gap=8,children=new object[]{
-                new {type="text",text="设备跟播",weight=1,wrap=true,style=new{fontSize=21,fontWeight=650}},
-                new {type="badge",text=active?(engine!.Received?"跟播已连接":"已连接 · 等待音频"):waiting?"正在连接":failed?"需要检查":"未开启",
-                    style=new{color=active?"@success":failed?"@fail":"@text.secondary"}}
-            }},
+            J(("type","row"),("gap",8),("children",new object[]{
+                J(("type","text"),("text","设备跟播"),("weight",1),("wrap",true),("style",J(("fontSize",21),("fontWeight",650)))),
+                J(("type","badge"),("text",active?(engine!.Received?"跟播已连接":"已连接 · 等待音频"):waiting?"正在连接":failed?"需要检查":"未开启"),("style",J(("color",active?"@success":failed?"@fail":"@text.secondary"))))
+            })),
             Endpoint("source","原播放设备",a,"来源"),
-            new {type="row", height=24,gap=8,children=new object[]{
-                new {type="text",text="↓",width=24,style=new{fontSize=18,color=active?"@accent":"@text.secondary"}},
-                new {type="text",text="将原设备的声音复制到",weight=1,wrap=true,style=new{fontSize=12,color="@text.secondary"}}
-            }},
+            J(("type","row"),("height",24),("gap",8),("children",new object[]{
+                J(("type","text"),("text","↓"),("width",24),("style",J(("fontSize",18),("color",active?"@accent":"@text.secondary")))),
+                J(("type","text"),("text","将原设备的声音复制到"),("weight",1),("wrap",true),("style",J(("fontSize",12),("color","@text.secondary"))))
+            })),
             Endpoint("destination","跟播设备",b,"目标"),
-            new {type="accent_button",id="toggle",text=(active||waiting)?"停止跟播":"开始跟播",onClick="toggle",height=36,disabled=!active&&!waiting&&(!tapSupported||!valid)}
+            J(("type","accent_button"),("id","toggle"),("text",(active||waiting)?"停止跟播":"开始跟播"),("onClick","toggle"),("height",36),("disabled",!active&&!waiting&&(!tapSupported||!valid)))
         };
         if (label != "未开启" && label != "跟播已启动" && label != "跟播已连接")
-            nodes.Add(new {type="text",text=label,wrap=true,autoHeight=true,style=new{color=failed?"@fail":"@text.secondary"}});
-        nodes.Add(new {type="row",gap=8,wrap=true,children=new object[]{
-            new {type="secondary_button",id="refresh",text="刷新设备",onClick="refresh",width=94,height=30},
-            new {type="secondary_button",id="help",text=showHelp?"收起说明":"使用说明",onClick="help",width=94,height=30}
-        }});
-        if(showHelp) nodes.Add(new {type="text",autoHeight=true,text="不改变原设备播放或系统默认。经授权可在关掉面板后继续；退出或停用即停止。不要在路由画布手动连接本插件的内部采集节点。",wrap=true,style=new{color="@text.secondary"}});
-        await Send(new {type="ui.set_view",id="endpoint",ui=new {slot="main.sidebar",title="设备跟播",nav=new{icon="Speaker"},
-            root=new {type="scroll",padding=16,gap=10,children=nodes}}});
+            nodes.Add(J(("type","text"),("text",label),("wrap",true),("autoHeight",true),("style",J(("color",failed?"@fail":"@text.secondary")))));
+        nodes.Add(J(("type","row"),("gap",8),("wrap",true),("children",new object[]{
+            J(("type","secondary_button"),("id","refresh"),("text","刷新设备"),("onClick","refresh"),("width",94),("height",30)),
+            J(("type","secondary_button"),("id","help"),("text",showHelp?"收起说明":"使用说明"),("onClick","help"),("width",94),("height",30))
+        })));
+        if(showHelp) nodes.Add(J(("type","text"),("autoHeight",true),("text","不改变原设备播放或系统默认。经授权可在关掉面板后继续；退出或停用即停止。不要在路由画布手动连接本插件的内部采集节点。"),("wrap",true),("style",J(("color","@text.secondary")))));
+        await Send(J(("type","ui.set_view"),("id","endpoint"),("ui",J(("slot","main.sidebar"),("title","设备跟播"),("nav",J(("icon","Speaker"))),("root",J(("type","scroll"),("padding",16),("gap",10),("children",nodes)))))));
     }
     void Stop(string why) {var e=engine;engine=null;request=null;activeStream=null;opened=0;wrongSource=false;opening=default;e?.Dispose();label=why;}
     async Task StopTap(string why)
     {
         bool subscribed = request != null || activeStream != null;
         Stop(why);
-        if(subscribed) await Send(new {type="audio.tap",id="stop"+Guid.NewGuid().ToString("N"),node=Sink});
+        if(subscribed) await Send(J(("type","audio.tap"),("id","stop"+Guid.NewGuid().ToString("N")),("node",Sink)));
     }
     async Task TapReply(JsonElement j)
     {
@@ -267,7 +257,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
         if(a.Length==0||b.Length==0||string.Equals(a,b,StringComparison.OrdinalIgnoreCase)){label="请选择两个不同的播放设备";await View();return;}
         if(!tapSupported || !options.Values.Contains(a,StringComparer.OrdinalIgnoreCase) || !options.Values.Contains(b,StringComparer.OrdinalIgnoreCase)) return;
         request="tap"+Guid.NewGuid().ToString("N");requestAt=Environment.TickCount64;label="等待宿主建立后台音频流";
-        await Send(new {type="audio.tap",id=request,node=Sink,value="device:"+a,ui=new{background=true}});
+        await Send(J(("type","audio.tap"),("id",request),("node",Sink),("value","device:"+a),("ui",J(("background",true)))));
         await View();
     }
     static bool Has(JsonElement j,string array,string value) =>
@@ -276,7 +266,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
     {
         try
         {
-            await Send(new{type="hello",api=1,token});
+            await Send(J(("type","hello"),("api",1),("token",token)));
             Task<string?> pending=input.ReadLineAsync(); long ping=Environment.TickCount64; bool registered=false;
             for(;;)
             {
@@ -287,7 +277,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
                     switch(Str(j,"type"))
                     {
                         case "configure" when !registered:
-                            dir=Str(j,"data");Load();Enumerate();requestAt=Environment.TickCount64;await Send(new{type="register",verb="host.describe",nodes=new[]{Sink}});registered=true;label="正在核对宿主支持";await View();break;
+                            dir=Str(j,"data");Load();Enumerate();requestAt=Environment.TickCount64;await Send(J(("type","register"),("verb","host.describe"),("nodes",new[]{Sink})));registered=true;label="正在核对宿主支持";await View();break;
                         case "shutdown":return;
                         case "host.capabilities" when registered:
                             tapSupported=j.TryGetProperty("capabilities",out var caps) && Has(caps,"features","audio.tap") && Has(caps,"permissions","audio.background");
@@ -315,7 +305,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
                     }
                     pending=input.ReadLineAsync();
                 }
-                if(Environment.TickCount64-ping>=3500){await Send(new{type="heartbeat"});ping=Environment.TickCount64;}
+                if(Environment.TickCount64-ping>=3500){await Send(J(("type","heartbeat")));ping=Environment.TickCount64;}
                 if(registered&&!tapSupported&&label=="正在核对宿主支持"&&Environment.TickCount64-requestAt>4000){label="未确认宿主支持，请更新 Beta 或继续使用 1.1";await View();}
                 if(request!=null&&Environment.TickCount64-requestAt>5000){await StopTap("启动失败 · 等待宿主音频流超时");await View();}
                 if(engine!=null)
