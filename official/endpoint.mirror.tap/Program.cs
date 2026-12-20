@@ -179,7 +179,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
             Picker(id,picked)
         };
         if (missing) items.Add(new{type="text",height=32,text=Desc(picked),wrap=true,style=new{color="@fail"}});
-        return new {type="card",height=missing?136:96,padding=12,gap=8,style=new{background="@surface.alt",border="@border",stroke=1,radius=10,clip=true},children=items};
+        return new {type="card",height=missing?136:96,padding=12,gap=8,style=new{background="#26808080",border="@border",stroke=1,radius=10,clip=true},children=items};
     }
     async Task View()
     {
@@ -210,7 +210,7 @@ internal sealed class App(Stream pipe, Func<Dictionary<string,string>>? testDevi
         }});
         if(showHelp) nodes.Add(new {type="text",autoHeight=true,text="不改变原设备播放或系统默认。经授权可在关掉面板后继续；退出或停用即停止。不要在路由画布手动连接本插件的内部采集节点。",wrap=true,style=new{color="@text.secondary"}});
         await Send(new {type="ui.set_view",id="endpoint",ui=new {slot="main.sidebar",title="设备跟播",nav=new{icon="Speaker"},
-            root=new {type="scroll",padding=16,gap=10,style=new{background="@surface.card"},children=nodes}}});
+            root=new {type="scroll",padding=16,gap=10,children=nodes}}});
     }
     void Stop(string why) {var e=engine;engine=null;request=null;activeStream=null;opened=0;wrongSource=false;opening=default;e?.Dispose();label=why;}
     async Task StopTap(string why)

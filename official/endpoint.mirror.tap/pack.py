@@ -8,7 +8,7 @@ with entry.open('rb') as f:
     f.seek(60); offset=struct.unpack('<I',f.read(4))[0]
     f.seek(offset); assert f.read(6)==b'PE\0\0\x64\x86'
 assert json.loads((root/'plugin.json').read_text())['entry']==entry.name
-pkg=root/'EndpointMirror-1.2.2-win-x64.srplugin'
+pkg=root/'EndpointMirror-1.2.3-win-x64.srplugin'
 with zipfile.ZipFile(pkg,'w',zipfile.ZIP_DEFLATED) as z:
     z.write(root/'plugin.json','plugin.json')
     z.write(root/'README.md','README.md')
