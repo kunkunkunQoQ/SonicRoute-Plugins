@@ -1,0 +1,1 @@
+{"api": 1, "id": "endpoint.mirror.tap", "name": "Endpoint Mirror", "names": {"zh-CN": "设备跟播", "zh-TW": "裝置跟播"}, "version": "1.2.2", "runtime": "process", "entry": "EndpointMirror.exe", "permissions": ["ui.page", "audio_sink", "audio.analysis", "audio.background"], "nodes": [{"id": "tap", "kind": "audio_sink", "name": "内部端点采集（请勿手动路由）"}]}
