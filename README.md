@@ -27,7 +27,7 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 | 插件与源码 | 简介 | 分类 | 最低版本 | 能力标签 | 下载 |
 | --- | --- | --- | --- | --- | --- |
-| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · [源码](official/endpoint.mirror.tap/) | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（1.2.2 预发布版）。 | [🤖 路由与自动化](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · [源码](official/endpoint.mirror.tap/) | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（适用于 SonicRoute 2.20 Beta，Windows x64）。 | [🤖 路由与自动化](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <a name="plugin-categories"></a>
 
@@ -41,7 +41,7 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 | 插件 | 简介 | 作者 | 兼容性 | 下载 |
 | --- | --- | --- | --- | --- |
-| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · ⭐ 官方 | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（1.2.2 预发布版）。 | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · ⭐ 官方 | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（适用于 SonicRoute 2.20 Beta，Windows x64）。 | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.2 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin) |
 
 <!-- PLUGINS:END -->
 
