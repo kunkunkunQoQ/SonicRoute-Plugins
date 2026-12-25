@@ -1,0 +1,112 @@
+{
+  "api": 1,
+  "id": "audio.replay",
+  "name": "Audio Replay",
+  "names": {
+    "zh-CN": "音频时光机",
+    "zh-TW": "音訊時光機",
+    "en-US": "Audio Replay"
+  },
+  "description": "Lightweight audio ShadowPlay: keeps a sparse in-memory rolling buffer of your default playback device or isolated routed apps/groups, saving instant WAV clips by button, global hotkey, tray menu, or automation.",
+  "descriptions": {
+    "zh-CN": "轻量原生“音频版 ShadowPlay”：默认无感循环缓冲当前系统播放设备，也支持通过路由画布纯净隔离单个应用或音频分组，平时仅在内存缓冲不写硬盘，一键、快捷键、托盘或自动化规则即可将刚才听到的声音保存为标准 WAV。",
+    "zh-TW": "輕量原生「音訊版 ShadowPlay」：預設無感循環緩衝目前系統播放裝置，也支援透過路由畫布純淨隔離單一應用程式或音訊分組，平時僅在記憶體緩衝不寫硬碟，一鍵、快捷鍵、系統匣或自動化規則即可將剛才聽到的聲音儲存為標準 WAV。",
+    "en-US": "Lightweight audio ShadowPlay: keeps a sparse in-memory rolling buffer of your default playback device or isolated routed apps/groups, saving instant WAV clips by button, global hotkey, tray menu, or automation."
+  },
+  "author": "kunkunkunQoQ",
+  "homepage": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins",
+  "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": [
+    "Full",
+    "Lite"
+  ],
+  "runtime": "process",
+  "entry": "AudioReplay.exe",
+  "permissions": [
+    "ui.page",
+    "ui.modify_existing",
+    "osd.show",
+    "audio_sink",
+    "audio.analysis",
+    "audio.background",
+    "automation_action"
+  ],
+  "nodes": [
+    {
+      "id": "tap",
+      "kind": "audio_sink",
+      "name": "Playback Endpoint Loopback (Internal)",
+      "names": {
+        "zh-CN": "内部播放设备采集",
+        "zh-TW": "內部播放裝置擷取",
+        "en-US": "Playback Endpoint Loopback (Internal)"
+      },
+      "internal": true
+    },
+    {
+      "id": "capture",
+      "kind": "audio_sink",
+      "name": "Audio Replay · Isolated Capture",
+      "names": {
+        "zh-CN": "音频时光机 · 独立采集",
+        "zh-TW": "音訊時光機 · 獨立擷取",
+        "en-US": "Audio Replay · Isolated Capture"
+      }
+    },
+    {
+      "id": "save_clip",
+      "kind": "automation_action",
+      "name": "Save Replay Clip",
+      "names": {
+        "zh-CN": "保存回溯片段",
+        "zh-TW": "儲存回溯片段",
+        "en-US": "Save Replay Clip"
+      },
+      "parameters": [
+        {
+          "key": "seconds",
+          "name": "Duration (0 = default)",
+          "names": {
+            "zh-CN": "保存时长（秒，0 = 当前默认）",
+            "zh-TW": "儲存時長（秒，0 = 目前預設）",
+            "en-US": "Duration (0 = default)"
+          },
+          "type": "int",
+          "min": 0,
+          "max": 300,
+          "default": 0,
+          "unit": "s"
+        },
+        {
+          "key": "source",
+          "name": "Source",
+          "names": {
+            "zh-CN": "回溯来源",
+            "zh-TW": "回溯來源",
+            "en-US": "Source"
+          },
+          "type": "enum",
+          "choices": [
+            "auto",
+            "device",
+            "routed_mix",
+            "routed_separate"
+          ],
+          "default": "auto"
+        },
+        {
+          "key": "notify",
+          "name": "Show OSD toast",
+          "names": {
+            "zh-CN": "保存后显示轻提示",
+            "zh-TW": "儲存後顯示輕提示",
+            "en-US": "Show OSD toast"
+          },
+          "type": "bool",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

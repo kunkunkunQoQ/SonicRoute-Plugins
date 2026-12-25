@@ -1,0 +1,405 @@
+using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Channels;
+
+static void AssertWavValid(string path, int expectedChannels, int minFrames, int maxFrames, out short peakAbs)
+{
+    byte[] raw = File.ReadAllBytes(path);
+    if (raw.Length < 44) throw new Exception($"WAV too short: {raw.Length} bytes");
+    if (Encoding.ASCII.GetString(raw, 0, 4) != "RIFF" || Encoding.ASCII.GetString(raw, 8, 4) != "WAVE")
+        throw new Exception("Invalid RIFF/WAVE header");
+    if (Encoding.ASCII.GetString(raw, 12, 4) != "fmt " || Encoding.ASCII.GetString(raw, 36, 4) != "data")
+        throw new Exception("Unexpected WAV chunk layout");
+
+    uint riffSize = BitConverter.ToUInt32(raw, 4);
+    ushort formatTag = BitConverter.ToUInt16(raw, 20);
+    ushort channels = BitConverter.ToUInt16(raw, 22);
+    uint sampleRate = BitConverter.ToUInt32(raw, 24);
+    ushort bitsPerSample = BitConverter.ToUInt16(raw, 34);
+    uint dataBytes = BitConverter.ToUInt32(raw, 40);
+
+    if (riffSize != (uint)(raw.Length - 8)) throw new Exception($"RIFF size mismatch: {riffSize} vs {raw.Length - 8}");
+    if (dataBytes != (uint)(raw.Length - 44)) throw new Exception($"data size mismatch: {dataBytes} vs {raw.Length - 44}");
+    if (formatTag != 1 || sampleRate != 48000 || bitsPerSample != 16 || channels != expectedChannels)
+        throw new Exception($"Unexpected WAV format: tag={formatTag}, sr={sampleRate}, bits={bitsPerSample}, ch={channels}");
+
+    int frames = (int)(dataBytes / (uint)(channels * 2));
+    if (frames < minFrames || frames > maxFrames)
+        throw new Exception($"WAV frame count {frames} outside expected [{minFrames}, {maxFrames}]");
+
+    int maxAbs = 0;
+    for (int off = 44; off + 1 < raw.Length; off += 2)
+    {
+        int s = Math.Abs((int)BitConverter.ToInt16(raw, off));
+        if (s > maxAbs) maxAbs = s;
+    }
+    peakAbs = (short)Math.Min(short.MaxValue, maxAbs);
+    if (peakAbs < 500) throw new Exception($"WAV unexpectedly silent (peak={peakAbs})");
+}
+
+static void WriteRingFrames(MemoryMappedViewAccessor mem, EventWaitHandle evt, ref long cursor, int frames, float freqHz, float amplitude)
+{
+    const int cap = 8192;
+    int written = 0;
+    while (written < frames)
+    {
+        int batch = Math.Min(480, frames - written);
+        for (int f = 0; f < batch; f++)
+        {
+            int ringIdx = (int)((cursor + f) & (cap - 1));
+            float sample = amplitude == 0f
+                ? 0f
+                : amplitude * MathF.Sin(2f * MathF.PI * freqHz * (written + f) / 48000f);
+            mem.Write(192 + ringIdx * 8, sample);
+            mem.Write(192 + ringIdx * 8 + 4, sample);
+        }
+        cursor += batch;
+        mem.Write(64, cursor);
+        evt.Set();
+        written += batch;
+        Thread.Sleep(5);
+    }
+}
+
+var uniq = "AudioReplay-AotTest-" + Guid.NewGuid().ToString("N");
+var configDir = Path.GetFullPath(Path.Combine(Path.GetTempPath(), uniq));
+var clipDir = Path.Combine(configDir, "saved_clips");
+Directory.CreateDirectory(configDir);
+Directory.CreateDirectory(clipDir);
+
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+var ct = deadline.Token;
+using var pipe = new NamedPipeServerStream(uniq, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+var start = new ProcessStartInfo(Path.GetFullPath(args[0]))
+{
+    UseShellExecute = false,
+    CreateNoWindow = true,
+    RedirectStandardError = true
+};
+start.Environment["SR_PLUGIN_PIPE"] = uniq;
+start.Environment["SR_PLUGIN_TOKEN"] = "isolated-replay-test";
+using var p = Process.Start(start) ?? throw new Exception("create process");
+var stderrTask = p.StandardError.ReadToEndAsync();
+
+try
+{
+    await pipe.WaitForConnectionAsync(ct);
+    var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
+    var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+    var rxQueue = Channel.CreateUnbounded<JsonNode>();
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (line.Length > 0) rxQueue.Writer.TryWrite(JsonNode.Parse(line)!);
+            }
+        }
+        catch { }
+        finally { rxQueue.Writer.TryComplete(); }
+    });
+
+    async Task Send(object item) => await writer.WriteLineAsync(JsonSerializer.Serialize(item).AsMemory(), ct);
+    async Task<JsonNode> Take(string type, Func<JsonNode, bool>? pred = null)
+    {
+        while (await rxQueue.Reader.WaitToReadAsync(ct))
+        {
+            while (rxQueue.Reader.TryRead(out var j))
+            {
+                if ((string?)j["type"] == type && (pred == null || pred(j))) return j;
+            }
+        }
+        throw new Exception("pipe EOF before " + type);
+    }
+    void Check(bool cond, string test)
+    {
+        if (!cond) throw new Exception("FAIL " + test);
+        Console.WriteLine("PASS " + test);
+    }
+    static JsonNode? FindById(JsonNode? node, string id)
+    {
+        if (node is JsonObject obj)
+        {
+            if ((string?)obj["id"] == id) return obj;
+            if (obj["children"] is JsonArray arr)
+                foreach (var child in arr)
+                    if (FindById(child, id) is { } found) return found;
+        }
+        return null;
+    }
+    static bool ContainsText(JsonNode? node, string needle)
+    {
+        if (node is JsonValue val && val.TryGetValue<string>(out var s))
+            return s.Contains(needle, StringComparison.Ordinal);
+        if (node is JsonObject obj)
+            foreach (var kv in obj)
+                if (ContainsText(kv.Value, needle)) return true;
+        if (node is JsonArray arr)
+            foreach (var item in arr)
+                if (ContainsText(item, needle)) return true;
+        return false;
+    }
+
+    // 1. Handshake & registration of all 3 nodes (tap, capture, save_clip).
+    var hello = await Take("hello");
+    Check((string?)hello["token"] == "isolated-replay-test", "Native AOT EXE connects and authenticates");
+
+    await Send(new { type = "configure", data = configDir, language = "zh-CN" });
+    var reg = await Take("register");
+    var regNodes = reg["nodes"]!.AsArray().Select(n => (string)n!).Order().ToArray();
+    Check(regNodes.SequenceEqual(["capture", "save_clip", "tap"]) && (string?)reg["verb"] == "host.describe",
+        "Registers tap, capture, and save_clip nodes with host.describe");
+
+    var firstView = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    var root = firstView["ui"]!["root"]!;
+    Check(root["style"] == null && (string?)FindById(root, "device_pick")?["value"] == "@@SYSTEM_DEFAULT@@",
+        "Transparent root and default @@SYSTEM_DEFAULT@@ render device_picker configured");
+    Check(FindById(root, "device_pick")?["includeDefault"]?.GetValue<bool>() == true && FindById(root, "device_pick")?["text"] is null,
+        "device_picker enables includeDefault:true and omits static text so host resolves device aliases");
+
+    // 2. Live language switching (zh-CN -> en-US -> zh-CN).
+    await Send(new { type = "configure", data = configDir, language = "en-US" });
+    var enView = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check((string?)enView["ui"]!["title"] == "Audio Replay", "Live switch to English UI works");
+
+    await Send(new { type = "configure", data = configDir, language = "zh-CN" });
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+
+    // 3. Capabilities -> auto hotkey registration, tray.menu registration, and zero-config default-device tap!
+    await Send(new
+    {
+        type = "host.capabilities",
+        capabilities = new
+        {
+            features = new[] { "audio.tap", "ui.patch_nav", "osd.show", "hotkeys.register", "audio.internal_sink" },
+            permissions = new[] { "ui.page", "ui.modify_existing", "osd.show", "audio_sink", "audio.analysis", "audio.background", "automation_action" },
+            slots = new[] { "main.sidebar", "tray.menu" }
+        }
+    });
+
+    var hkReg = await Take("hotkeys.register");
+    Check((string?)hkReg["id"] == "save_clip" && (int)hkReg["ui"]!["vk"]! == 'R' && (int)hkReg["ui"]!["modifiers"]! == 5,
+        "Default global hotkey Alt+Shift+R registered cleanly (vk=82, modifiers=5)");
+    await Send(new { type = "hotkeys.result", id = "save_clip", ok = true });
+
+    var trayView = await Take("ui.set_view", v => (string?)v["id"] == "tray");
+    Check((string?)trayView["ui"]!["slot"] == "tray.menu" && trayView["ui"]!["menu"] is JsonArray,
+        "Native tray.menu quick-action submenu registered");
+
+    // Verify automatic zero-config endpoint loopback tap starts for current default playback device.
+    var autoTap = await Take("audio.tap", t => t["value"] != null);
+    string tapDevVal = (string)autoTap["value"]!;
+    Check((string?)autoTap["node"] == "tap" && tapDevVal.StartsWith("device:", StringComparison.Ordinal) &&
+        autoTap["ui"]!["background"]!.GetValue<bool>(),
+        "Zero-config startup automatically requests background audio.tap on default playback device");
+
+    using var mapTap = MemoryMappedFile.CreateNew(uniq + "-tap", 192 + 8192 * 8);
+    using var memTap = mapTap.CreateViewAccessor();
+    using var evtTap = new EventWaitHandle(false, EventResetMode.AutoReset, uniq + "-evttap");
+    memTap.Write(0, 0x31525253u); memTap.Write(4, 8192); memTap.Write(8, 1u);
+
+    await Send(new
+    {
+        type = "open", node = "tap", stream = "s_tap1",
+        map = uniq + "-tap", signal = uniq + "-evttap",
+        payload = new { kind = "device", source = tapDevVal, label = "Default Speakers" }
+    });
+    await Send(new { type = "reply", id = (string?)autoTap["id"], ok = true });
+
+    var navLive = await Take("ui.patch_nav", n => (string?)n["ui"]?["badge"] == "LIVE");
+    Check((string?)navLive["ui"]!["badge"] == "LIVE", "Sidebar LIVE nav badge turns on once tap is connected");
+
+    // Point save folder to isolated temp clipDir via UI event.
+    async Task UiEvent(string node, string verb, string? value = null, string id = "replay") =>
+        await Send(new { type = "ui.event", id, node, verb, value });
+
+    await UiEvent("save_folder", "change", clipDir);
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+
+    // 4. Test silence-skip protection: saving when buffer is completely silent must NOT create an empty WAV!
+    await Send(new { type = "hotkey", id = "save_clip" });
+    var emptyOsd = await Take("osd.show");
+    Check(((string?)emptyOsd["text"])!.Contains("没有检测到声音") && Directory.GetFiles(clipDir, "*.wav").Length == 0,
+        "Pure silence triggers friendly OSD notice and writes zero empty WAV files");
+
+    // 5. Feed real PCM into default endpoint tap and save via global hotkey + tray.menu!
+    long curTap = 0;
+    WriteRingFrames(memTap, evtTap, ref curTap, 48000, 440f, 0.5f); // 1.0s audio
+    await Task.Delay(120, ct);
+    Check(memTap.ReadInt64(128) == curTap, "Endpoint loopback consumer drains 48,000 PCM frames");
+
+    await Task.Delay(550, ct); // respect 500ms manual anti-double-tap guard
+    await Send(new { type = "hotkey", id = "save_clip" });
+    var hkOsd = await Take("osd.show");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check(((string?)hkOsd["text"])!.Contains("已保存"), "Global hotkey saves default endpoint loopback clip and emits OSD toast");
+    var tapFiles = Directory.GetFiles(clipDir, "*.wav");
+    Check(tapFiles.Length == 1, "Single WAV file written atomically to configured folder");
+    AssertWavValid(tapFiles[0], expectedChannels: 2, minFrames: 36000, maxFrames: 96000, out _);
+    Console.WriteLine("PASS Endpoint loopback WAV verified (48 kHz 16-bit stereo PCM)");
+
+    // Test tray.menu quick-save action!
+    await Task.Delay(550, ct);
+    await UiEvent("tray", "menu", "save_now", id: "tray");
+    var trayOsd = await Take("osd.show");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check(((string?)trayOsd["text"])!.Contains("已保存"), "Tray menu quick-save exports clip and emits OSD toast");
+
+    // 6. Test collapsible @collapse persistence + invalid bare hotkey rejection vs valid rebind.
+    await UiEvent("@collapse", "change", "true");
+    await UiEvent("hotkey_bind", "change", "F10");
+    var bareHkView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "修饰键"));
+    Check(bareHkView["ui"]!["state"]!["settings_open"]?.GetValue<bool>() == true,
+        "Settings collapsible stays expanded across redraws after @collapse event");
+    Check(ContainsText(bareHkView, "修饰键"), "Rejects bare hotkey without modifier instead of violating host protocol");
+
+    await UiEvent("hotkey_bind", "change", "Ctrl+Alt+S");
+    var rebindHk = await Take("hotkeys.register");
+    Check((int)rebindHk["ui"]!["vk"]! == 'S' && (int)rebindHk["ui"]!["modifiers"]! == 3,
+        "Rebinds hotkey cleanly to Ctrl+Alt+S (vk=83, modifiers=3)");
+    await Send(new { type = "hotkeys.result", id = "save_clip", ok = true });
+
+    // 7. Test isolated multi-app routed capture (Chrome + Discord) AND verify Auto mode detaches audio.tap!
+    using var mapA = MemoryMappedFile.CreateNew(uniq + "-appA", 192 + 8192 * 8);
+    using var memA = mapA.CreateViewAccessor();
+    using var evtA = new EventWaitHandle(false, EventResetMode.AutoReset, uniq + "-evtA");
+    memA.Write(0, 0x31525253u); memA.Write(4, 8192); memA.Write(8, 1u);
+
+    using var mapB = MemoryMappedFile.CreateNew(uniq + "-appB", 192 + 8192 * 8);
+    using var memB = mapB.CreateViewAccessor();
+    using var evtB = new EventWaitHandle(false, EventResetMode.AutoReset, uniq + "-evtB");
+    memB.Write(0, 0x31525253u); memB.Write(4, 8192); memB.Write(8, 1u);
+
+    await Send(new
+    {
+        type = "open", node = "capture", stream = "s_chrome",
+        map = uniq + "-appA", signal = uniq + "-evtA",
+        payload = new { kind = "app", source = "app:4242", label = "chrome", dry = false }
+    });
+    var detachTap = await Take("audio.tap", t => t["value"] is null);
+    Check(detachTap["value"] is null, "Auto mode detaches redundant device audio.tap once isolated routed app attaches");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+
+    await Send(new
+    {
+        type = "open", node = "capture", stream = "s_discord",
+        map = uniq + "-appB", signal = uniq + "-evtB",
+        payload = new { kind = "app", source = "app:5353", label = "Discord", dry = false }
+    });
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+
+    // Feed 1.0s of 440 Hz on Chrome + 880 Hz on Discord (with leading/trailing silence to exercise silence trim).
+    long curA = 0, curB = 0;
+    WriteRingFrames(memA, evtA, ref curA, 14400, 0f, 0f);
+    WriteRingFrames(memA, evtA, ref curA, 48000, 440f, 0.7f);
+    WriteRingFrames(memA, evtA, ref curA, 14400, 0f, 0f);
+
+    WriteRingFrames(memB, evtB, ref curB, 14400, 0f, 0f);
+    WriteRingFrames(memB, evtB, ref curB, 48000, 880f, 0.7f);
+    WriteRingFrames(memB, evtB, ref curB, 14400, 0f, 0f);
+    await Task.Delay(150, ct);
+    Check(memA.ReadInt64(128) == curA && memB.ReadInt64(128) == curB,
+        "Multi-app routed consumers drain both Chrome and Discord shared rings cleanly");
+
+    // 8. Save mixed clip via automation_action (save_clip) with parameters!
+    await Send(new
+    {
+        type = "action", id = "act_mix", node = "save_clip", value = "15",
+        parameters = new { seconds = "15", source = "routed_mix", notify = "true" }
+    });
+    var mixRes = await Take("result", r => (string?)r["id"] == "act_mix");
+    Check(mixRes["ok"]?.GetValue<bool>() == true && (int)mixRes["payload"]!["saved"]! == 1,
+        "Automation action save_clip saves soft-limited mixed stereo WAV");
+    string mixPath = (string)mixRes["payload"]!["files"]![0]!["path"]!;
+    AssertWavValid(mixPath, expectedChannels: 2, minFrames: 36000, maxFrames: 120000, out short mixPeak);
+    Check(mixPeak <= 32767 && mixPeak >= 18000, $"Mixed stereo WAV valid & soft-limited without overflow (peak={mixPeak})");
+
+    // 9. Save separate per-app clips in mono mode via automation_action!
+    await UiEvent("wav_format", "change", "单声道 (省半空间)");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+
+    await Send(new
+    {
+        type = "action", id = "act_sep", node = "save_clip", value = "15",
+        parameters = new { seconds = "15", source = "routed_separate", notify = "false" }
+    });
+    var sepRes = await Take("result", r => (string?)r["id"] == "act_sep");
+    Check(sepRes["ok"]?.GetValue<bool>() == true && (int)sepRes["payload"]!["saved"]! == 2,
+        "Separate-track save exports 2 independent mono WAV files for Chrome and Discord");
+    foreach (var f in sepRes["payload"]!["files"]!.AsArray())
+    {
+        AssertWavValid((string)f!["path"]!, expectedChannels: 1, minFrames: 36000, maxFrames: 120000, out _);
+    }
+    Console.WriteLine("PASS Both separate mono WAV files passed binary RIFF/PCM header & amplitude checks");
+
+    // 10. Pause -> verify host receives flow:pause on BOTH active routed streams!
+    await UiEvent("pause_toggle", "onClick");
+    var pause1 = await Take("flow");
+    var pause2 = await Take("flow");
+    Check((string?)pause1["value"] == "pause" && (string?)pause2["value"] == "pause",
+        "Pause sends flow:pause on both active routed streams so zero PCM is copied while paused");
+    await UiEvent("pause_toggle", "onClick");
+    var resume1 = await Take("flow");
+    var resume2 = await Take("flow");
+    Check((string?)resume1["value"] == "resume" && (string?)resume2["value"] == "resume",
+        "Resume sends flow:resume on both active routed streams");
+
+    // 11. Close Chrome & Discord -> verify 90-second Rescue Window keeps audio savable after app exit!
+    await Send(new { type = "close", stream = "s_chrome" });
+    await Send(new { type = "close", stream = "s_discord" });
+    var rescueView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "抢救保存"));
+    Check(ContainsText(rescueView, "抢救保存"), "Closed routed apps stay available in 90s rescue window");
+
+    await Task.Delay(550, ct);
+    await UiEvent("save_track_0", "onClick");
+    var rescueOsd = await Take("osd.show");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check(((string?)rescueOsd["text"])!.Contains("已保存"), "Rescue-saving a just-closed app succeeds and emits OSD toast");
+
+    // 12. Test ui.prompt rename & ui.confirm delete on saved clips!
+    await UiEvent("clip_rename_0", "onClick");
+    var promptReq = await Take("ui.prompt");
+    await Send(new { type = "reply", id = (string?)promptReq["id"], ok = true, text = "My_Renamed_Clip" });
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check(File.Exists(Path.Combine(clipDir, "My_Renamed_Clip.wav")), "Native ui.prompt renames saved clip safely");
+
+    await UiEvent("clip_del_0", "onClick");
+    var confirmReq = await Take("ui.confirm");
+    await Send(new { type = "reply", id = (string?)confirmReq["id"], ok = true });
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check(!File.Exists(Path.Combine(clipDir, "My_Renamed_Clip.wav")), "Native ui.confirm deletes clip cleanly");
+
+    // 13. Test privacy Clear button zeroes RAM buffers!
+    await UiEvent("clear_buf", "onClick");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    await Send(new
+    {
+        type = "action", id = "act_after_clear", node = "save_clip", value = "15",
+        parameters = new { seconds = "15", source = "routed_mix", notify = "false" }
+    });
+    var clearedRes = await Take("result", r => (string?)r["id"] == "act_after_clear");
+    Check(clearedRes["ok"]?.GetValue<bool>() == false, "Privacy Clear wipes all buffered audio from RAM immediately");
+
+    // 14. Suspend & heartbeat & clean <500ms shutdown!
+    await Send(new { type = "ui.suspend", id = "replay" });
+    _ = await Take("heartbeat");
+
+    var sw = Stopwatch.StartNew();
+    await Send(new { type = "shutdown" });
+    await p.WaitForExitAsync(ct);
+    sw.Stop();
+    Check(p.ExitCode == 0 && sw.ElapsedMilliseconds < 500, $"Clean Native AOT exit within 500 ms ({sw.ElapsedMilliseconds} ms)");
+}
+finally
+{
+    if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); }
+    string err = "";
+    try { err = await stderrTask.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
+    if (!string.IsNullOrWhiteSpace(err)) Console.Error.WriteLine("=== PLUGIN STDERR ===\n" + err);
+    if (Directory.Exists(configDir)) Directory.Delete(configDir, true);
+}

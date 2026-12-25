@@ -27,13 +27,14 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 | Plugin & source | Summary | Category | Min version | Capabilities | Download |
 | --- | --- | --- | --- | --- | --- |
+| **[Audio Replay](plugins/audio.replay/entry.json)** · [Source](official/audio.replay/) | Lightweight audio ShadowPlay: zero-config in-memory rolling buffer for your default playback device plus pure per-app/group isolation via the routing canvas, saving standard WAV clips by button, hotkey, tray menu, or automation (SonicRoute 2.20+, Windows x64 / ARM64). | [🛠️ Utilities](#cat-utilities) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `ui.modify_existing` `osd.show` `audio_sink` +3 | v1.0.0 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-arm64.srplugin) |
 | **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
 
 <a name="plugin-categories"></a>
 
 ## 📂 Browse by Category
 
-🎛️ Audio & DSP (0) · 🤖 [Routing & Automation](#cat-routing-automation) (1) · 📊 UI & Monitoring (0) · 🎮 Streaming & Gaming (0) · 🔗 Integrations (0) · 🛠️ Utilities (0)
+🎛️ Audio & DSP (0) · 🤖 [Routing & Automation](#cat-routing-automation) (1) · 📊 UI & Monitoring (0) · 🎮 Streaming & Gaming (0) · 🔗 Integrations (0) · 🛠️ [Utilities](#cat-utilities) (1)
 
 <a name="cat-routing-automation"></a>
 
@@ -42,6 +43,14 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 | Plugin | Summary | Author | Compatibility | Download |
 | --- | --- | --- | --- | --- |
 | **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
+
+<a name="cat-utilities"></a>
+
+### 🛠️ Utilities
+
+| Plugin | Summary | Author | Compatibility | Download |
+| --- | --- | --- | --- | --- |
+| **[Audio Replay](plugins/audio.replay/entry.json)** · ⭐ Official | Lightweight audio ShadowPlay: zero-config in-memory rolling buffer for your default playback device plus pure per-app/group isolation via the routing canvas, saving standard WAV clips by button, hotkey, tray menu, or automation (SonicRoute 2.20+, Windows x64 / ARM64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.0.0 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-arm64.srplugin) |
 
 <!-- PLUGINS:END -->
 
