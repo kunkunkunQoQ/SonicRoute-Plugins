@@ -237,7 +237,7 @@ try
     await Send(new { type = "hotkey", id = "save_clip" });
     var hkOsd = await Take("osd.show");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
-    Check(((string?)hkOsd["text"])!.Contains("已保存"), "Global hotkey saves default endpoint loopback clip and emits OSD toast");
+    Check(((string?)hkOsd["text"])!.Contains("已存好"), "Global hotkey saves default endpoint loopback clip and emits OSD toast");
     var tapFiles = Directory.GetFiles(clipDir, "*.wav");
     Check(tapFiles.Length == 1, "Single WAV file written atomically to configured folder");
     AssertWavValid(tapFiles[0], expectedChannels: 2, minFrames: 36000, maxFrames: 96000, out _);
@@ -248,19 +248,34 @@ try
     await UiEvent("tray", "menu", "save_now", id: "tray");
     var trayOsd = await Take("osd.show");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
-    Check(((string?)trayOsd["text"])!.Contains("已保存"), "Tray menu quick-save exports clip and emits OSD toast");
+    Check(((string?)trayOsd["text"])!.Contains("已存好"), "Tray menu quick-save exports clip and emits OSD toast");
 
-    // 6. Test unified replay_sec switch, collapsible @collapse persistence, and hotkey validation/rebind.
-    await UiEvent("replay_sec", "change", "60s");
-    var durView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["replay_sec"] == "60s");
-    Check(ContainsText(durView, "保存最近 1 分钟"), "Unified replay length switch updates Save button and buffer window");
+    // 6. Test plain-language duration switch, apps-only mode openPage shortcut, collapsible persistence, and hotkey validation.
+    await UiEvent("replay_sec", "change", "1分钟");
+    var durView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["replay_sec"] == "1分钟");
+    Check(ContainsText(durView, "存下刚才 1 分钟"), "Plain-language duration switch updates Save button and buffer length");
+
+    await UiEvent("capture_mode", "change", "只录指定软件");
+    var appsModeView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["capture_mode"] == "只录指定软件");
+    Check((string?)FindById(appsModeView["ui"]!["root"], "goto_apps")?["openPage"] == "host:apps",
+        "Apps-only mode shows one-click jump to SonicRoute Apps page");
+    await UiEvent("capture_mode", "change", "整机声音（推荐）");
+    var backPcTap = await Take("audio.tap", t => t["value"] != null);
+    await Send(new
+    {
+        type = "open", node = "tap", stream = "s_tap2",
+        map = uniq + "-tap", signal = uniq + "-evttap",
+        payload = new { kind = "device", source = (string)backPcTap["value"]!, label = "Default Speakers" }
+    });
+    await Send(new { type = "reply", id = (string?)backPcTap["id"], ok = true });
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["capture_mode"] == "整机声音（推荐）");
 
     await UiEvent("@collapse", "change", "true");
     await UiEvent("hotkey_bind", "change", "F10");
-    var bareHkView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "修饰键"));
-    Check(bareHkView["ui"]!["state"]!["more_open"]?.GetValue<bool>() == true,
-        "More options collapsible stays expanded across redraws after @collapse event");
-    Check(ContainsText(bareHkView, "修饰键"), "Rejects bare hotkey without modifier instead of violating host protocol");
+    var bareHkView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "请搭配"));
+    Check(bareHkView["ui"]!["state"]!["settings_open"]?.GetValue<bool>() == true,
+        "Settings collapsible stays expanded across redraws after @collapse event");
+    Check(ContainsText(bareHkView, "请搭配"), "Rejects bare hotkey without modifier instead of violating host protocol");
 
     await UiEvent("hotkey_bind", "change", "Ctrl+Alt+S");
     var rebindHk = await Take("hotkeys.register");
@@ -324,7 +339,7 @@ try
     Check(mixPeak <= 32767 && mixPeak >= 18000, $"Mixed stereo WAV valid & soft-limited without overflow (peak={mixPeak})");
 
     // 9. Save separate per-app clips in mono mode via automation_action!
-    await UiEvent("wav_format", "change", "单声道 (省半空间)");
+    await UiEvent("wav_format", "change", "语音省空间（小一半）");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
 
     await Send(new
@@ -363,7 +378,7 @@ try
     await UiEvent("save_track_0", "onClick");
     var rescueOsd = await Take("osd.show");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
-    Check(((string?)rescueOsd["text"])!.Contains("已保存"), "Rescue-saving a just-closed app succeeds and emits OSD toast");
+    Check(((string?)rescueOsd["text"])!.Contains("已存好"), "Rescue-saving a just-closed app succeeds and emits OSD toast");
 
     // 12. Test ui.prompt rename & ui.confirm delete on saved clips!
     await UiEvent("clip_rename_0", "onClick");
