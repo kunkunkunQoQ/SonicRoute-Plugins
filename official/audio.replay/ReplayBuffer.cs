@@ -513,15 +513,17 @@ internal sealed class RingConsumer : IDisposable
     readonly CancellationTokenSource cancel = new();
     readonly Task worker;
     readonly Action<Exception>? onFault;
+    readonly Func<bool>? suppressWrite;
 
     internal string StreamId { get; }
     internal ReplayTrack Track { get; }
 
-    internal RingConsumer(string streamId, string mapName, string signalName, ReplayTrack track, Action<Exception>? fault = null)
+    internal RingConsumer(string streamId, string mapName, string signalName, ReplayTrack track, Action<Exception>? fault = null, Func<bool>? suppressWrite = null)
     {
         StreamId = streamId;
         Track = track;
         onFault = fault;
+        this.suppressWrite = suppressWrite;
 
         var map = MemoryMappedFile.OpenExisting(mapName, MemoryMappedFileRights.ReadWrite);
         EventWaitHandle? signal = null;
@@ -562,7 +564,7 @@ internal sealed class RingConsumer : IDisposable
                 {
                     int frames = HostRing.Drain(ptr + view.PointerOffset, scratch, out long drops, out bool hostSilent);
                     Track.SetHostDrops(drops);
-                    if (frames > 0)
+                    if (frames > 0 && suppressWrite?.Invoke() != true)
                         Track.AppendPcm(scratch.AsSpan(0, frames * 2), frames, hostSilent, MonoClock.NowMs);
                     if (WaitHandle.WaitAny(waits, 250) == 0) break;
                 }

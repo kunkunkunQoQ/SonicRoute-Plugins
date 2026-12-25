@@ -186,7 +186,8 @@ internal sealed unsafe class DeviceWatcher : IDisposable
         onChange = onDeviceChanged;
         try
         {
-            using var com = new CoreAudio.Apartment();
+            // Keep process MTA alive for the watcher's lifetime (initialized in Program.Main);
+            // never call CoUninitialize() here while holding a live IMMDeviceEnumerator pointer!
             enumerator = CoreAudio.Enumerator();
             handle = GCHandle.Alloc(this);
             client = (ComObject*)NativeMemory.AllocZeroed((nuint)sizeof(ComObject));
@@ -287,7 +288,6 @@ internal sealed unsafe class DeviceWatcher : IDisposable
         disposed = true;
         try
         {
-            using var com = new CoreAudio.Apartment();
             if (registered && enumerator != 0 && client != null)
             {
                 // IMMDeviceEnumerator::UnregisterEndpointNotificationCallback (vtable slot 7)
@@ -337,22 +337,34 @@ internal static unsafe class NativeShell
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
         string full = Path.GetFullPath(filePath);
-        int hrInit = CoInitializeEx(0, 2); // COINIT_APARTMENTTHREADED for Shell API
-        bool uninit = hrInit >= 0;
-        nint pidl = 0;
-        try
+        // SHOpenFolderAndSelectItems requires STA; run on a dedicated STA thread so it never hits RPC_E_CHANGED_MODE on MTA threads.
+        bool ok = false;
+        var sta = new Thread(() =>
         {
-            pidl = ILCreateFromPathW(full);
-            if (pidl != 0 && SHOpenFolderAndSelectItems(pidl, 0, 0, 0) >= 0)
-                return true;
-        }
-        catch { }
-        finally
+            int hrInit = CoInitializeEx(0, 2); // COINIT_APARTMENTTHREADED
+            bool uninit = hrInit >= 0;
+            nint pidl = 0;
+            try
+            {
+                pidl = ILCreateFromPathW(full);
+                if (pidl != 0 && SHOpenFolderAndSelectItems(pidl, 0, 0, 0) >= 0)
+                    ok = true;
+            }
+            catch { }
+            finally
+            {
+                if (pidl != 0) ILFree(pidl);
+                if (uninit) CoUninitialize();
+            }
+        })
         {
-            if (pidl != 0) ILFree(pidl);
-            if (uninit) CoUninitialize();
-        }
-        return OpenFolder(Path.GetDirectoryName(full) ?? "");
+            IsBackground = true,
+            Name = "AudioReplay ShellReveal"
+        };
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join(1200);
+        return ok || OpenFolder(Path.GetDirectoryName(full) ?? "");
     }
 
     internal static bool OpenFolder(string folderPath)
@@ -384,6 +396,8 @@ internal sealed unsafe class WavPreviewPlayer : IDisposable
     {
         get { lock (gate) return currentId; }
     }
+
+    internal bool IsPlaying => PlayingClipId != null;
 
     internal bool Start(string clipId, string filePath, Action onStopped, Action<string> onError)
     {

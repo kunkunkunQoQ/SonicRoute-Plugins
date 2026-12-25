@@ -18,61 +18,53 @@ internal static class Strings
         (Lang.ZhTw, "title") => "音訊時光機",
         (Lang.EnUs, "title") => "Audio Replay",
 
-        (Lang.ZhCn, "state.recording") => "● 正在记录",
-        (Lang.ZhTw, "state.recording") => "● 正在記錄",
-        (Lang.EnUs, "state.recording") => "● Ready",
+        (Lang.ZhCn, "subtitle") => "自动记住刚才听到的声音，随时点一下或按快捷键存成 WAV · 平时只暂存在内存",
+        (Lang.ZhTw, "subtitle") => "自動記住剛才聽到的聲音，隨時點一下或按快捷鍵存成 WAV · 平時只暫存在記憶體",
+        (Lang.EnUs, "subtitle") => "Keeps recent audio in RAM only — save a WAV anytime by button or hotkey",
 
-        (Lang.ZhCn, "state.standby") => "● 已开启",
-        (Lang.ZhTw, "state.standby") => "● 已開啟",
-        (Lang.EnUs, "state.standby") => "● Armed",
+        (Lang.ZhCn, "toggle.recording") => "自动记录",
+        (Lang.ZhTw, "toggle.recording") => "自動記錄",
+        (Lang.EnUs, "toggle.recording") => "Record",
 
-        (Lang.ZhCn, "state.paused") => "已暂停",
-        (Lang.ZhTw, "state.paused") => "已暫停",
-        (Lang.EnUs, "state.paused") => "Paused",
+        (Lang.ZhCn, "hero.device_fmt") => "正在听 · {0}",
+        (Lang.ZhTw, "hero.device_fmt") => "正在聽 · {0}",
+        (Lang.EnUs, "hero.device_fmt") => "Listening · {0}",
 
-        (Lang.ZhCn, "state.connecting") => "连接中…",
-        (Lang.ZhTw, "state.connecting") => "連線中…",
-        (Lang.EnUs, "state.connecting") => "Connecting...",
+        (Lang.ZhCn, "hero.routed_fmt") => "只录软件 · {0}",
+        (Lang.ZhTw, "hero.routed_fmt") => "只錄軟體 · {0}",
+        (Lang.EnUs, "hero.routed_fmt") => "App only · {0}",
 
-        (Lang.ZhCn, "state.no_device") => "未接播放设备",
-        (Lang.ZhTw, "state.no_device") => "未接播放裝置",
-        (Lang.EnUs, "state.no_device") => "No output device",
+        (Lang.ZhCn, "hero.paused") => "已暂停记录（刚才听到的仍可保存）",
+        (Lang.ZhTw, "hero.paused") => "已暫停記錄（剛才聽到的仍可儲存）",
+        (Lang.EnUs, "hero.paused") => "Paused (previous audio can still be saved)",
 
-        (Lang.ZhCn, "state.wait_app") => "等待连接软件",
-        (Lang.ZhTw, "state.wait_app") => "等待連接軟體",
-        (Lang.EnUs, "state.wait_app") => "No app wired",
+        (Lang.ZhCn, "hero.wait_app") => "等待连入想录的软件",
+        (Lang.ZhTw, "hero.wait_app") => "等待連入想錄的軟體",
+        (Lang.EnUs, "hero.wait_app") => "Waiting for an app from the Apps page",
 
-        (Lang.ZhCn, "state.check") => "版本过低",
-        (Lang.ZhTw, "state.check") => "版本過低",
-        (Lang.EnUs, "state.check") => "Update host",
+        (Lang.ZhCn, "hero.connecting") => "正在连接播放设备…",
+        (Lang.ZhTw, "hero.connecting") => "正在連線播放裝置…",
+        (Lang.EnUs, "hero.connecting") => "Connecting to output device...",
 
-        (Lang.ZhCn, "who.default_fmt") => "整机声音 · {0}",
-        (Lang.ZhTw, "who.default_fmt") => "整機聲音 · {0}",
-        (Lang.EnUs, "who.default_fmt") => "PC audio · {0}",
+        (Lang.ZhCn, "hero.no_device") => "未检测到播放设备（插上后会自动继续）",
+        (Lang.ZhTw, "hero.no_device") => "未偵測到播放裝置（插上後會自動繼續）",
+        (Lang.EnUs, "hero.no_device") => "No output device (resumes once connected)",
 
-        (Lang.ZhCn, "who.routed_fmt") => "只录软件 · {0}",
-        (Lang.ZhTw, "who.routed_fmt") => "只錄軟體 · {0}",
-        (Lang.EnUs, "who.routed_fmt") => "App only · {0}",
+        (Lang.ZhCn, "hero.unsupported") => "请升级至 SonicRoute 2.20 或更新版本",
+        (Lang.ZhTw, "hero.unsupported") => "請升級至 SonicRoute 2.20 或更新版本",
+        (Lang.EnUs, "hero.unsupported") => "Requires SonicRoute 2.20 or later",
 
-        (Lang.ZhCn, "who.paused") => "已暂停记录（刚才听到的仍可保存）",
-        (Lang.ZhTw, "who.paused") => "已暫停記錄（剛才聽到的仍可儲存）",
-        (Lang.EnUs, "who.paused") => "Paused (previous audio can still be saved)",
+        (Lang.ZhCn, "badge.recorded_fmt") => "已记 {0:F0} 秒",
+        (Lang.ZhTw, "badge.recorded_fmt") => "已記 {0:F0} 秒",
+        (Lang.EnUs, "badge.recorded_fmt") => "{0:F0}s ready",
 
-        (Lang.ZhCn, "who.wait_app") => "请去「应用」页连接想录的软件",
-        (Lang.ZhTw, "who.wait_app") => "請去「應用程式」頁連接想錄的軟體",
-        (Lang.EnUs, "who.wait_app") => "Wire an app on the Apps page to start",
+        (Lang.ZhCn, "badge.silent") => "等待声音",
+        (Lang.ZhTw, "badge.silent") => "等待聲音",
+        (Lang.EnUs, "badge.silent") => "Waiting",
 
-        (Lang.ZhCn, "who.no_device") => "插上耳机或扬声器后会自动继续",
-        (Lang.ZhTw, "who.no_device") => "插上耳機或喇叭後會自動繼續",
-        (Lang.EnUs, "who.no_device") => "Resumes automatically once speakers/headset connect",
-
-        (Lang.ZhCn, "recorded.fmt") => "已记下 {0:F0} 秒",
-        (Lang.ZhTw, "recorded.fmt") => "已記下 {0:F0} 秒",
-        (Lang.EnUs, "recorded.fmt") => "{0:F0}s ready",
-
-        (Lang.ZhCn, "recorded.none") => "暂无声音",
-        (Lang.ZhTw, "recorded.none") => "暫無聲音",
-        (Lang.EnUs, "recorded.none") => "Silent",
+        (Lang.ZhCn, "badge.paused") => "已暂停",
+        (Lang.ZhTw, "badge.paused") => "已暫停",
+        (Lang.EnUs, "badge.paused") => "Paused",
 
         (Lang.ZhCn, "device.sys_label") => "当前默认设备",
         (Lang.ZhTw, "device.sys_label") => "目前預設裝置",
@@ -90,13 +82,17 @@ internal static class Strings
         (Lang.ZhTw, "btn.saving") => "正在儲存…",
         (Lang.EnUs, "btn.saving") => "Saving...",
 
-        (Lang.ZhCn, "btn.pause") => "暂停",
-        (Lang.ZhTw, "btn.pause") => "暫停",
-        (Lang.EnUs, "btn.pause") => "Pause",
+        (Lang.ZhCn, "hint.ready_hk") => "全屏打游戏或看视频时，直接按 {0} 即可盲存，不打断当前画面",
+        (Lang.ZhTw, "hint.ready_hk") => "全螢幕打遊戲或看影片時，直接按 {0} 即可盲存，不打斷目前畫面",
+        (Lang.EnUs, "hint.ready_hk") => "Press {0} anytime — even in fullscreen games or videos — to save silently",
 
-        (Lang.ZhCn, "btn.resume") => "继续",
-        (Lang.ZhTw, "btn.resume") => "繼續",
-        (Lang.EnUs, "btn.resume") => "Resume",
+        (Lang.ZhCn, "hint.ready_nohk") => "平时不写硬盘，听到想留下的片段时点上方按钮即可存成 WAV",
+        (Lang.ZhTw, "hint.ready_nohk") => "平時不寫硬碟，聽到想留下的片段時點上方按鈕即可存成 WAV",
+        (Lang.EnUs, "hint.ready_nohk") => "Zero disk writes while idle — click above anytime to export a WAV",
+
+        (Lang.ZhCn, "hint.hk_conflict") => "快捷键 {0} 已被其他软件占用，请在下方「快捷键与更多设置」里换一个",
+        (Lang.ZhTw, "hint.hk_conflict") => "快捷鍵 {0} 已被其他軟體佔用，請在下方「快捷鍵與更多設定」裡換一個",
+        (Lang.EnUs, "hint.hk_conflict") => "Hotkey {0} is used by another app — pick another in Settings below",
 
         (Lang.ZhCn, "label.duration") => "保存多久",
         (Lang.ZhTw, "label.duration") => "儲存多久",
@@ -136,18 +132,22 @@ internal static class Strings
 
         (Lang.ZhCn, "label.device") => "播放设备",
         (Lang.ZhTw, "label.device") => "播放裝置",
-        (Lang.EnUs, "label.device") => "Device",
+        (Lang.EnUs, "label.device") => "Output",
 
-        (Lang.ZhCn, "guide.apps") => "在「应用」页把网课、音乐或语音软件连到「音频时光机」，就不会录进微信和系统提示音。",
-        (Lang.ZhTw, "guide.apps") => "在「應用程式」頁把課程、音樂或語音軟體連到「音訊時光機」，就不會錄進系統提示音。",
-        (Lang.EnUs, "guide.apps") => "Forward any app on the Apps page to Audio Replay to exclude system notifications.",
+        (Lang.ZhCn, "btn.goto_apps") => "去应用页选软件 ↗",
+        (Lang.ZhTw, "btn.goto_apps") => "去應用頁選軟體 ↗",
+        (Lang.EnUs, "btn.goto_apps") => "Pick apps ↗",
 
-        (Lang.ZhCn, "btn.goto_apps") => "去「应用」页连接 ↗",
-        (Lang.ZhTw, "btn.goto_apps") => "去「應用程式」頁連接 ↗",
-        (Lang.EnUs, "btn.goto_apps") => "Open Apps page ↗",
+        (Lang.ZhCn, "tip.mode_pc") => "默认跟着系统播放设备走；去「应用」页连入软件时，会自动切换只录那个软件",
+        (Lang.ZhTw, "tip.mode_pc") => "預設跟著系統播放裝置走；去「應用程式」頁連入軟體時，會自動切換只錄那個軟體",
+        (Lang.EnUs, "tip.mode_pc") => "Follows your playback device; automatically isolates any app wired from Apps page",
 
-        (Lang.ZhCn, "routed.live_fmt") => "{0} · 已记下 {1:F0} 秒",
-        (Lang.ZhTw, "routed.live_fmt") => "{0} · 已記下 {1:F0} 秒",
+        (Lang.ZhCn, "tip.mode_apps") => "只录在「应用」页连入「音频时光机」的软件，微信和系统提示音不会混进来",
+        (Lang.ZhTw, "tip.mode_apps") => "只錄在「應用程式」頁連入「音訊時光機」的軟體，系統提示音不會混進來",
+        (Lang.EnUs, "tip.mode_apps") => "Only records apps wired to Audio Replay on the Apps page — zero system notifications",
+
+        (Lang.ZhCn, "routed.live_fmt") => "{0} · 已记 {1:F0} 秒",
+        (Lang.ZhTw, "routed.live_fmt") => "{0} · 已記 {1:F0} 秒",
         (Lang.EnUs, "routed.live_fmt") => "{0} · {1:F0}s ready",
 
         (Lang.ZhCn, "routed.rescue_fmt") => "{0} · 刚关掉（{1}秒内可抢救）",
@@ -182,13 +182,13 @@ internal static class Strings
         (Lang.ZhTw, "clips.open_folder") => "開啟資料夾",
         (Lang.EnUs, "clips.open_folder") => "Open folder",
 
-        (Lang.ZhCn, "clips.empty_hk") => "平时只暂存在内存不写硬盘。点上方按钮，或随时按 {0} 即可存下刚才的声音。",
-        (Lang.ZhTw, "clips.empty_hk") => "平時只暫存在記憶體不寫硬碟。點上方按鈕，或隨時按 {0} 即可存下剛才的聲音。",
-        (Lang.EnUs, "clips.empty_hk") => "Kept in RAM only until you save. Click above or press {0} anytime.",
+        (Lang.ZhCn, "clips.empty_hk") => "还没有保存过片段 · 听到想留下的声音，点上方按钮或按 {0} 即可保存",
+        (Lang.ZhTw, "clips.empty_hk") => "還沒有儲存過片段 · 聽到想留下的聲音，點上方按鈕或按 {0} 即可儲存",
+        (Lang.EnUs, "clips.empty_hk") => "No saved clips yet — click above or press {0} whenever you hear something worth keeping",
 
-        (Lang.ZhCn, "clips.empty_nohk") => "平时只暂存在内存不写硬盘。听到想留的声音，点上方按钮即可存成 WAV。",
-        (Lang.ZhTw, "clips.empty_nohk") => "平時只暫存在記憶體不寫硬碟。聽到想留的聲音，點上方按鈕即可存成 WAV。",
-        (Lang.EnUs, "clips.empty_nohk") => "Kept in RAM only until you save. Click the button above anytime to save a WAV.",
+        (Lang.ZhCn, "clips.empty_nohk") => "还没有保存过片段 · 听到想留下的声音，点上方按钮即可存成 WAV",
+        (Lang.ZhTw, "clips.empty_nohk") => "還沒有儲存過片段 · 聽到想留下的聲音，點上方按鈕即可存成 WAV",
+        (Lang.EnUs, "clips.empty_nohk") => "No saved clips yet — click Save above anytime to export a WAV clip",
 
         (Lang.ZhCn, "clips.locate") => "找到文件",
         (Lang.ZhTw, "clips.locate") => "找到檔案",
@@ -222,13 +222,9 @@ internal static class Strings
         (Lang.ZhTw, "clips.mono_tag") => "語音省空間",
         (Lang.EnUs, "clips.mono_tag") => "Mono",
 
-        (Lang.ZhCn, "settings.header_fmt") => "快捷键与设置 · {0} · {1}",
-        (Lang.ZhTw, "settings.header_fmt") => "快捷鍵與設定 · {0} · {1}",
-        (Lang.EnUs, "settings.header_fmt") => "Hotkey & Settings · {0} · {1}",
-
-        (Lang.ZhCn, "settings.no_hk") => "未设快捷键",
-        (Lang.ZhTw, "settings.no_hk") => "未設快捷鍵",
-        (Lang.EnUs, "settings.no_hk") => "No hotkey",
+        (Lang.ZhCn, "settings.title") => "快捷键与更多设置",
+        (Lang.ZhTw, "settings.title") => "快捷鍵與更多設定",
+        (Lang.EnUs, "settings.title") => "Hotkey & More Settings",
 
         (Lang.ZhCn, "label.hotkey") => "快捷保存",
         (Lang.ZhTw, "label.hotkey") => "快捷儲存",
@@ -237,6 +233,10 @@ internal static class Strings
         (Lang.ZhCn, "hotkey.unbound") => "点击按下组合键",
         (Lang.ZhTw, "hotkey.unbound") => "點擊按下組合鍵",
         (Lang.EnUs, "hotkey.unbound") => "Click to set",
+
+        (Lang.ZhCn, "hotkey.tip") => "点一下上方按键框，再直接按组合键即可修改（默认 Alt+Shift+R）",
+        (Lang.ZhTw, "hotkey.tip") => "點一下上方按鍵框，再直接按組合鍵即可修改（預設 Alt+Shift+R）",
+        (Lang.EnUs, "hotkey.tip") => "Click the key box above and press a combo to change (default Alt+Shift+R)",
 
         (Lang.ZhCn, "tip.hotkey_clear") => "取消快捷键",
         (Lang.ZhTw, "tip.hotkey_clear") => "取消快捷鍵",
@@ -250,8 +250,8 @@ internal static class Strings
         (Lang.ZhTw, "hotkey.need_mod") => "請搭配 Ctrl / Alt / Shift / Win 使用（例如 Alt+Shift+R）",
         (Lang.EnUs, "hotkey.need_mod") => "Include Ctrl, Alt, Shift, or Win (e.g. Alt+Shift+R)",
 
-        (Lang.ZhCn, "label.folder") => "存到哪里",
-        (Lang.ZhTw, "label.folder") => "存到哪裡",
+        (Lang.ZhCn, "label.folder") => "保存位置",
+        (Lang.ZhTw, "label.folder") => "儲存位置",
         (Lang.EnUs, "label.folder") => "Save to",
 
         (Lang.ZhCn, "btn.reset_folder") => "恢复默认",
@@ -262,9 +262,17 @@ internal static class Strings
         (Lang.ZhTw, "opt.trim") => "自動去掉開頭和結尾的空白靜音",
         (Lang.EnUs, "opt.trim") => "Trim silent start and end automatically",
 
+        (Lang.ZhCn, "opt.trim_hint") => "只保留真正有声音的部分，前后各多留一点余韵防切词",
+        (Lang.ZhTw, "opt.trim_hint") => "只保留真正有聲音的部分，前後各多留一點餘韻防切詞",
+        (Lang.EnUs, "opt.trim_hint") => "Keeps audible audio with natural lead-in/out padding",
+
         (Lang.ZhCn, "opt.osd") => "保存后在屏幕角落弹出提醒",
         (Lang.ZhTw, "opt.osd") => "儲存後在螢幕角落彈出提醒",
         (Lang.EnUs, "opt.osd") => "Show corner toast after saving",
+
+        (Lang.ZhCn, "opt.osd_hint") => "按快捷键盲存时立刻确认是否存好，不切出当前窗口",
+        (Lang.ZhTw, "opt.osd_hint") => "按快捷鍵盲存時立刻確認是否存好，不切出目前視窗",
+        (Lang.EnUs, "opt.osd_hint") => "Confirms hotkey saves without leaving your current window",
 
         (Lang.ZhCn, "opt.format") => "音质体积",
         (Lang.ZhTw, "opt.format") => "音質體積",
@@ -296,7 +304,7 @@ internal static class Strings
 
         (Lang.ZhCn, "privacy.fmt") => "仅暂存内存（当前 {0}），不写硬盘、不碰麦克风、不联网",
         (Lang.ZhTw, "privacy.fmt") => "僅暫存記憶體（目前 {0}），不寫硬碟、不碰麥克風、不聯網",
-        (Lang.EnUs, "privacy.fmt") => "RAM only ({0}), never touches mic or network",
+        (Lang.EnUs, "privacy.fmt") => "RAM only ({0}) · never touches mic or network",
 
         (Lang.ZhCn, "btn.clear_ram") => "清空暂存",
         (Lang.ZhTw, "btn.clear_ram") => "清空暫存",
@@ -322,13 +330,13 @@ internal static class Strings
         (Lang.ZhTw, "tray.open") => "開啟音訊時光機",
         (Lang.EnUs, "tray.open") => "Open Audio Replay",
 
-        (Lang.ZhCn, "msg.saved_one") => "已存好 {0:F1} 秒 · {1}（{2}）",
-        (Lang.ZhTw, "msg.saved_one") => "已存好 {0:F1} 秒 · {1}（{2}）",
-        (Lang.EnUs, "msg.saved_one") => "Saved {0:F1}s · {1} ({2})",
+        (Lang.ZhCn, "msg.saved_one") => "✓ 已存好 {0:F1} 秒 · {1}（{2}）",
+        (Lang.ZhTw, "msg.saved_one") => "✓ 已存好 {0:F1} 秒 · {1}（{2}）",
+        (Lang.EnUs, "msg.saved_one") => "✓ Saved {0:F1}s · {1} ({2})",
 
-        (Lang.ZhCn, "msg.saved_multi") => "已分开存好 {0} 个文件（共 {1}）",
-        (Lang.ZhTw, "msg.saved_multi") => "已分開存好 {0} 個檔案（共 {1}）",
-        (Lang.EnUs, "msg.saved_multi") => "Saved {0} files ({1})",
+        (Lang.ZhCn, "msg.saved_multi") => "✓ 已分开存好 {0} 个文件（共 {1}）",
+        (Lang.ZhTw, "msg.saved_multi") => "✓ 已分開存好 {0} 個檔案（共 {1}）",
+        (Lang.EnUs, "msg.saved_multi") => "✓ Saved {0} files ({1})",
 
         (Lang.ZhCn, "msg.empty_silence") => "刚才 {0} 秒内没有声音，不用保存空文件",
         (Lang.ZhTw, "msg.empty_silence") => "剛才 {0} 秒內沒有聲音，不用儲存空檔案",
@@ -346,9 +354,9 @@ internal static class Strings
         (Lang.ZhTw, "msg.deleted") => "已刪除 {0}",
         (Lang.EnUs, "msg.deleted") => "Deleted {0}",
 
-        (Lang.ZhCn, "err.checking") => "正在连接…",
-        (Lang.ZhTw, "err.checking") => "正在連線…",
-        (Lang.EnUs, "err.checking") => "Connecting...",
+        (Lang.ZhCn, "err.checking") => "正在连接 SonicRoute…",
+        (Lang.ZhTw, "err.checking") => "正在連線 SonicRoute…",
+        (Lang.EnUs, "err.checking") => "Connecting to SonicRoute...",
 
         (Lang.ZhCn, "err.unsupported") => "请升级至 SonicRoute 2.20 或更新版本",
         (Lang.ZhTw, "err.unsupported") => "請升級至 SonicRoute 2.20 或更新版本",

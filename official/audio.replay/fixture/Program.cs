@@ -105,13 +105,19 @@ try
     });
 
     async Task Send(object item) => await writer.WriteLineAsync(JsonSerializer.Serialize(item).AsMemory(), ct);
+    int unexpectedSetViewCount = 0;
+    bool forbidSetView = false;
+
     async Task<JsonNode> Take(string type, Func<JsonNode, bool>? pred = null)
     {
         while (await rxQueue.Reader.WaitToReadAsync(ct))
         {
             while (rxQueue.Reader.TryRead(out var j))
             {
-                if ((string?)j["type"] == type && (pred == null || pred(j))) return j;
+                string? frameType = (string?)j["type"];
+                if (forbidSetView && frameType == "ui.set_view" && (string?)j["id"] == "replay")
+                    unexpectedSetViewCount++;
+                if (frameType == type && (pred == null || pred(j))) return j;
             }
         }
         throw new Exception("pipe EOF before " + type);
@@ -157,10 +163,25 @@ try
 
     var firstView = await Take("ui.set_view", v => (string?)v["id"] == "replay");
     var root = firstView["ui"]!["root"]!;
-    Check(root["style"] == null && (string?)FindById(root, "device_pick")?["value"] == "@@SYSTEM_DEFAULT@@",
-        "Transparent root and default @@SYSTEM_DEFAULT@@ render device_picker configured");
-    Check(FindById(root, "device_pick")?["includeDefault"]?.GetValue<bool>() == true && FindById(root, "device_pick")?["text"] is null,
-        "device_picker enables includeDefault:true and omits static text so host resolves device aliases");
+    var initialState = firstView["ui"]!["state"]!;
+    Check(root["style"] == null && (string?)initialState["device_id"] == "@@SYSTEM_DEFAULT@@",
+        "Transparent root and default @@SYSTEM_DEFAULT@@ device state configured");
+    Check(FindById(root, "device_pick")?["includeDefault"]?.GetValue<bool>() == true &&
+          FindById(root, "device_pick")?["text"] is null &&
+          FindById(root, "device_pick")?["style"] is null,
+        "Native device_picker uses $bind, includeDefault:true, omits static text and style");
+    Check((string?)FindById(root, "live_spectrum")?["type"] == "spectrum" &&
+          (string?)FindById(root, "live_spectrum")?["source"] == "$meter_src",
+        "Live native spectrum visualizer bound to $meter_src");
+    Check((string?)FindById(root, "replay_sec")?["type"] == "tabs" &&
+          (int?)FindById(root, "replay_sec")?["style"]?["transition"] == 180 &&
+          (string?)FindById(root, "capture_mode")?["type"] == "tabs" &&
+          (string?)FindById(root, "recording_toggle")?["type"] == "toggle" &&
+          FindById(root, "recording_toggle")?["style"] is null &&
+          (string?)FindById(root, "trim_silence")?["type"] == "settings_switch" &&
+          (string?)FindById(root, "hero_header")?["type"] == "section_header" &&
+          (string?)FindById(root, "goto_apps")?["openPage"] == "host:apps",
+        "SonicRoute native controls (tabs 180ms, toggle, settings_switch, section_header, openPage) verified");
 
     // 2. Live language switching (zh-CN -> en-US -> zh-CN).
     await Send(new { type = "configure", data = configDir, language = "en-US" });
@@ -211,29 +232,79 @@ try
     });
     await Send(new { type = "reply", id = (string?)autoTap["id"], ok = true });
 
+    var meterPatch = await Take("ui.patch_state", p => (string?)p["id"] == "replay" && ((string?)p["ui"]?["meter_src"])?.StartsWith("device:", StringComparison.Ordinal) == true);
+    Check(((string?)meterPatch["ui"]?["meter_src"]) == tapDevVal,
+        "Live spectrum meter_src binds to active tap device via ui.patch_state (reuses single host capture)");
+
     var navLive = await Take("ui.patch_nav", n => (string?)n["ui"]?["badge"] == "LIVE");
     Check((string?)navLive["ui"]!["badge"] == "LIVE", "Sidebar LIVE nav badge turns on once tap is connected");
 
-    // Point save folder to isolated temp clipDir via UI event.
+    // Point save folder to isolated temp clipDir via UI event (must use ui.patch_state, NOT ui.set_view!).
     async Task UiEvent(string node, string verb, string? value = null, string id = "replay") =>
         await Send(new { type = "ui.event", id, node, verb, value });
 
+    forbidSetView = true;
     await UiEvent("save_folder", "change", clipDir);
-    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    var folderPatch = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["save_folder"] == clipDir);
+    Check((string?)folderPatch["ui"]?["save_folder"] == clipDir && unexpectedSetViewCount == 0,
+        "Changing save folder patches state in-place without destroying animations");
 
-    // 4. Test silence-skip protection: saving when buffer is completely silent must NOT create an empty WAV!
+    // 4. Test silence-skip protection: saving when buffer is completely silent must NOT create an empty WAV or rebuild view!
     await Send(new { type = "hotkey", id = "save_clip" });
     var emptyOsd = await Take("osd.show");
-    Check(((string?)emptyOsd["text"])!.Contains("没有声音") && Directory.GetFiles(clipDir, "*.wav").Length == 0,
-        "Pure silence triggers friendly OSD notice and writes zero empty WAV files");
+    _ = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && ContainsText(f, "没有声音"));
+    Check(((string?)emptyOsd["text"])!.Contains("没有声音") && Directory.GetFiles(clipDir, "*.wav").Length == 0 && unexpectedSetViewCount == 0,
+        "Pure silence triggers friendly OSD + in-place hint patch and writes zero empty WAV files");
 
-    // 5. Feed real PCM into default endpoint tap and save via global hotkey + tray.menu!
+    // 5. Animation preservation checks across ALL interactive controls (tabs, toggle, hotkey_recorder)!
+    await UiEvent("replay_sec", "change", "1分钟");
+    var durPatch = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["replay_sec"] == "1分钟");
+    Check(ContainsText(durPatch["ui"]?["save_btn"], "存下刚才 1 分钟") && durPatch["ui"]?["meter_src"] is null,
+        "Duration tabs switch uses ui.patch_state without structural rebuild (180ms pill slide preserved)");
+
+    await UiEvent("capture_mode", "change", "只录指定软件");
+    var appsPatch = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["capture_mode"] == "只录指定软件");
+    Check(appsPatch["ui"]?["apps_only"]?.GetValue<bool>() == true && appsPatch["ui"]?["meter_src"] is null,
+        "Capture mode tabs switch defers structural meter_src so 180ms pill slide finishes uninterrupted");
+    var meterOffPatch = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["meter_src"] == "");
+    Check((string?)meterOffPatch["ui"]?["meter_src"] == "",
+        "Deferred meter_src clears to empty string once apps-only mode animation settles (0% idle FFT CPU)");
+
+    await UiEvent("capture_mode", "change", "整机声音（推荐）");
+    var backPcTap = await Take("audio.tap", t => t["value"] != null);
+    await Send(new
+    {
+        type = "open", node = "tap", stream = "s_tap2",
+        map = uniq + "-tap", signal = uniq + "-evttap",
+        payload = new { kind = "device", source = (string)backPcTap["value"]!, label = "Default Speakers" }
+    });
+    await Send(new { type = "reply", id = (string?)backPcTap["id"], ok = true });
+    _ = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && ((string?)f["ui"]?["meter_src"])?.StartsWith("device:", StringComparison.Ordinal) == true);
+
+    await UiEvent("@collapse", "change", "true");
+    await UiEvent("hotkey_bind", "change", "F10");
+    var bareHkPatch = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && ContainsText(f, "请搭配"));
+    Check(bareHkPatch["ui"]?["settings_open"]?.GetValue<bool>() == true && bareHkPatch["ui"]?["hotkey_err"]?.GetValue<bool>() == true,
+        "Rejects bare hotkey in-place via ui.patch_state while keeping Settings expanded");
+
+    await UiEvent("hotkey_bind", "change", "Ctrl+Alt+S");
+    var rebindHk = await Take("hotkeys.register");
+    Check((int)rebindHk["ui"]!["vk"]! == 'S' && (int)rebindHk["ui"]!["modifiers"]! == 3,
+        "Rebinds hotkey cleanly to Ctrl+Alt+S (vk=83, modifiers=3)");
+    await Send(new { type = "hotkeys.result", id = "save_clip", ok = true });
+    _ = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["hotkey_display"] == "Ctrl+Alt+S");
+
+    Check(unexpectedSetViewCount == 0,
+        "Zero ui.set_view rebuilds across all interactive controls (animations & scroll position preserved!)");
+    forbidSetView = false;
+
+    // 6. Feed real PCM into default endpoint tap and save via global hotkey + tray.menu!
     long curTap = 0;
     WriteRingFrames(memTap, evtTap, ref curTap, 48000, 440f, 0.5f); // 1.0s audio
     await Task.Delay(120, ct);
     Check(memTap.ReadInt64(128) == curTap, "Endpoint loopback consumer drains 48,000 PCM frames");
 
-    await Task.Delay(550, ct); // respect 500ms manual anti-double-tap guard
+    await Task.Delay(550, ct);
     await Send(new { type = "hotkey", id = "save_clip" });
     var hkOsd = await Take("osd.show");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
@@ -249,39 +320,6 @@ try
     var trayOsd = await Take("osd.show");
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
     Check(((string?)trayOsd["text"])!.Contains("已存好"), "Tray menu quick-save exports clip and emits OSD toast");
-
-    // 6. Test plain-language duration switch, apps-only mode openPage shortcut, collapsible persistence, and hotkey validation.
-    await UiEvent("replay_sec", "change", "1分钟");
-    var durView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["replay_sec"] == "1分钟");
-    Check(ContainsText(durView, "存下刚才 1 分钟"), "Plain-language duration switch updates Save button and buffer length");
-
-    await UiEvent("capture_mode", "change", "只录指定软件");
-    var appsModeView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["capture_mode"] == "只录指定软件");
-    Check((string?)FindById(appsModeView["ui"]!["root"], "goto_apps")?["openPage"] == "host:apps",
-        "Apps-only mode shows one-click jump to SonicRoute Apps page");
-    await UiEvent("capture_mode", "change", "整机声音（推荐）");
-    var backPcTap = await Take("audio.tap", t => t["value"] != null);
-    await Send(new
-    {
-        type = "open", node = "tap", stream = "s_tap2",
-        map = uniq + "-tap", signal = uniq + "-evttap",
-        payload = new { kind = "device", source = (string)backPcTap["value"]!, label = "Default Speakers" }
-    });
-    await Send(new { type = "reply", id = (string?)backPcTap["id"], ok = true });
-    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["capture_mode"] == "整机声音（推荐）");
-
-    await UiEvent("@collapse", "change", "true");
-    await UiEvent("hotkey_bind", "change", "F10");
-    var bareHkView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "请搭配"));
-    Check(bareHkView["ui"]!["state"]!["settings_open"]?.GetValue<bool>() == true,
-        "Settings collapsible stays expanded across redraws after @collapse event");
-    Check(ContainsText(bareHkView, "请搭配"), "Rejects bare hotkey without modifier instead of violating host protocol");
-
-    await UiEvent("hotkey_bind", "change", "Ctrl+Alt+S");
-    var rebindHk = await Take("hotkeys.register");
-    Check((int)rebindHk["ui"]!["vk"]! == 'S' && (int)rebindHk["ui"]!["modifiers"]! == 3,
-        "Rebinds hotkey cleanly to Ctrl+Alt+S (vk=83, modifiers=3)");
-    await Send(new { type = "hotkeys.result", id = "save_clip", ok = true });
 
     // 7. Test isolated multi-app routed capture (Chrome + Discord) AND verify Auto mode detaches audio.tap!
     using var mapA = MemoryMappedFile.CreateNew(uniq + "-appA", 192 + 8192 * 8);
@@ -302,7 +340,9 @@ try
     });
     var detachTap = await Take("audio.tap", t => t["value"] is null);
     Check(detachTap["value"] is null, "Auto mode detaches redundant device audio.tap once isolated routed app attaches");
-    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    var chromeView = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    Check((string?)chromeView["ui"]!["state"]!["meter_src"] == "app:4242",
+        "Spectrum seamlessly switches meter_src to isolated routed app:4242");
 
     await Send(new
     {
@@ -332,15 +372,19 @@ try
         parameters = new { seconds = "15", source = "routed_mix", notify = "true" }
     });
     var mixRes = await Take("result", r => (string?)r["id"] == "act_mix");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay"); // new clip added to Recent Clips list
     Check(mixRes["ok"]?.GetValue<bool>() == true && (int)mixRes["payload"]!["saved"]! == 1,
         "Automation action save_clip saves soft-limited mixed stereo WAV");
     string mixPath = (string)mixRes["payload"]!["files"]![0]!["path"]!;
     AssertWavValid(mixPath, expectedChannels: 2, minFrames: 36000, maxFrames: 120000, out short mixPeak);
     Check(mixPeak <= 32767 && mixPeak >= 18000, $"Mixed stereo WAV valid & soft-limited without overflow (peak={mixPeak})");
 
-    // 9. Save separate per-app clips in mono mode via automation_action!
+    // 9. Save separate per-app clips in mono mode via automation_action (wav_format switches via ui.patch_state!).
+    forbidSetView = true;
     await UiEvent("wav_format", "change", "语音省空间（小一半）");
-    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
+    _ = await Take("ui.patch_state", f => (string?)f["id"] == "replay" && (string?)f["ui"]?["wav_format"] == "语音省空间（小一半）");
+    Check(unexpectedSetViewCount == 0, "Quality tabs switch updates via ui.patch_state (animation preserved)");
+    forbidSetView = false;
 
     await Send(new
     {
@@ -348,6 +392,7 @@ try
         parameters = new { seconds = "15", source = "routed_separate", notify = "false" }
     });
     var sepRes = await Take("result", r => (string?)r["id"] == "act_sep");
+    _ = await Take("ui.set_view", v => (string?)v["id"] == "replay"); // 2 new clips added to Recent Clips list
     Check(sepRes["ok"]?.GetValue<bool>() == true && (int)sepRes["payload"]!["saved"]! == 2,
         "Separate-track save exports 2 independent mono WAV files for Chrome and Discord");
     foreach (var f in sepRes["payload"]!["files"]!.AsArray())
@@ -356,17 +401,19 @@ try
     }
     Console.WriteLine("PASS Both separate mono WAV files passed binary RIFF/PCM header & amplitude checks");
 
-    // 10. Pause -> verify host receives flow:pause on BOTH active routed streams!
-    await UiEvent("pause_toggle", "onClick");
+    // 10. Toggle master recording switch OFF/ON -> verify flow:pause/resume AND zero ui.set_view rebuild!
+    forbidSetView = true;
+    await UiEvent("recording_toggle", "change", "false");
     var pause1 = await Take("flow");
     var pause2 = await Take("flow");
     Check((string?)pause1["value"] == "pause" && (string?)pause2["value"] == "pause",
-        "Pause sends flow:pause on both active routed streams so zero PCM is copied while paused");
-    await UiEvent("pause_toggle", "onClick");
+        "Master switch OFF sends flow:pause on both active routed streams so zero PCM is copied while paused");
+    await UiEvent("recording_toggle", "change", "true");
     var resume1 = await Take("flow");
     var resume2 = await Take("flow");
-    Check((string?)resume1["value"] == "resume" && (string?)resume2["value"] == "resume",
-        "Resume sends flow:resume on both active routed streams");
+    Check((string?)resume1["value"] == "resume" && (string?)resume2["value"] == "resume" && unexpectedSetViewCount == 0,
+        "Master switch ON sends flow:resume on both streams without destroying toggle animation");
+    forbidSetView = false;
 
     // 11. Close Chrome & Discord -> verify 90-second Rescue Window keeps audio savable after app exit!
     await Send(new { type = "close", stream = "s_chrome" });

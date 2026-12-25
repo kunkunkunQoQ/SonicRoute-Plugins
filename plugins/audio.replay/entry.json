@@ -45,15 +45,15 @@
       "version": "1.0.0",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-x64.srplugin",
-      "sha256": "115b93be3f0094ff34bda477110c26b5101e36b9450bc4c66c36a29ebcd8b439",
-      "notes": "Windows x64 zero-dependency Native AOT (1.20 MiB): plain-language 3-card native UI with universal default (All PC audio, 30s, Alt+Shift+R), one-click jump to Apps page for app-only isolation, readable clip titles with preview/reveal/rename/delete, seamless CoreAudio device-switch handoff, 90s closed-app rescue window, sparse wall-clock RAM buffer, soft-limited mix or separate WAV export, tray quick actions, automation action, and OSD toast. Isolated Windows fixture verified 34 assertions including 4 ms clean exit (no real-host listening or fullscreen game test)."
+      "sha256": "1163575882f961e6e85af190813fc1147e4d0ed35d65e15bc13d6b078b77c552",
+      "notes": "Windows x64 zero-dependency Native AOT (1.21 MiB): full SonicRoute-native UI & smooth animations (60+ FPS live 32-band spectrum sharing host audio.tap, 180ms sliding tabs, native settings_switch & section_header, master Record toggle, in-place ui.patch_state preserving transitions & scroll), universal default (All PC audio, 30s, Alt+Shift+R), preview echo-loop suppression, MTA-safe CoreAudio device watcher, dedicated STA Explorer reveal, 90s closed-app rescue window, sparse wall-clock RAM buffer, soft-limited mix or separate WAV export, tray quick actions, automation action, and OSD toast. Isolated Windows fixture verified 41 assertions including zero ui.set_view rebuilds across interactive controls and 5 ms clean exit."
     },
     {
       "version": "1.0.0",
       "arch": "arm64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-arm64.srplugin",
-      "sha256": "6773773778e7326f25116b518ff21532c1638a190bc06977ad3e6a35e8a8ad82",
-      "notes": "Windows ARM64 zero-dependency Native AOT (1.15 MiB): matches x64 v1.0.0 features. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
+      "sha256": "856ee74a0be8b1aae47143605848135ab2f26d5c27d4daaa431eda78e777b850",
+      "notes": "Windows ARM64 zero-dependency Native AOT (1.16 MiB): matches x64 v1.0.0 SonicRoute-native animated UI and reliability fixes. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
     }
   ]
 }
