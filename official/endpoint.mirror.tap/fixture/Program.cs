@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 
 static List<string> EnumerateRenderIds()
 {
@@ -67,24 +68,49 @@ Directory.CreateDirectory(config);
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 var ct = deadline.Token;
 using var pipe = new NamedPipeServerStream(uniq, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-var start = new ProcessStartInfo(Path.GetFullPath(args[0])) { UseShellExecute = false, CreateNoWindow = true };
+var start = new ProcessStartInfo(Path.GetFullPath(args[0]))
+{
+    UseShellExecute = false,
+    CreateNoWindow = true,
+    RedirectStandardError = true
+};
 start.Environment["SR_PLUGIN_PIPE"] = uniq;
 start.Environment["SR_PLUGIN_TOKEN"] = "isolated-aot-test";
 using var p = Process.Start(start) ?? throw new Exception("create process");
+var stderrTask = p.StandardError.ReadToEndAsync();
 
 try
 {
     await pipe.WaitForConnectionAsync(ct);
-    using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
-    using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+    var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
+    var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+    var rxQueue = Channel.CreateUnbounded<JsonNode>();
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            while (await reader.ReadLineAsync(ct) is { } line)
+                if (line.Length > 0) rxQueue.Writer.TryWrite(JsonNode.Parse(line)!);
+        }
+        catch { }
+        finally { rxQueue.Writer.TryComplete(); }
+    });
 
     async Task Send(object item) => await writer.WriteLineAsync(JsonSerializer.Serialize(item).AsMemory(), ct);
-    async Task<JsonNode> Take(string type)
+    bool forbidSetView = false;
+    int unexpectedSetViewCount = 0;
+
+    async Task<JsonNode> Take(string type, Func<JsonNode, bool>? pred = null)
     {
-        while (await reader.ReadLineAsync(ct) is { } s)
+        while (await rxQueue.Reader.WaitToReadAsync(ct))
         {
-            var j = JsonNode.Parse(s)!;
-            if ((string?)j["type"] == type) return j;
+            while (rxQueue.Reader.TryRead(out var j))
+            {
+                string? frameType = (string?)j["type"];
+                if (forbidSetView && frameType == "ui.set_view" && (string?)j["id"] == "endpoint")
+                    unexpectedSetViewCount++;
+                if (frameType == type && (pred == null || pred(j))) return j;
+            }
         }
         throw new Exception("pipe EOF before " + type);
     }
@@ -104,6 +130,21 @@ try
         }
         return null;
     }
+    static bool HasIcon(JsonNode? node, string iconName)
+    {
+        if (node is JsonObject obj)
+        {
+            if ((string?)obj["icon"] == iconName) return true;
+            foreach (var kv in obj)
+                if (HasIcon(kv.Value, iconName)) return true;
+        }
+        else if (node is JsonArray arr)
+        {
+            foreach (var item in arr)
+                if (HasIcon(item, iconName)) return true;
+        }
+        return false;
+    }
 
     var hello = await Take("hello");
     Check((string?)hello["token"] == "isolated-aot-test", "Native AOT EXE connects on named pipe and authenticates");
@@ -114,11 +155,25 @@ try
 
     var firstView = await Take("ui.set_view");
     var root = firstView["ui"]!["root"]!;
+    var initialState = firstView["ui"]!["state"]!;
     var cards = root["children"]!.AsArray().Where(j => (string?)j?["type"] == "card").Select(j => j!).ToArray();
-    Check(root["style"] == null && cards.Length == 3 && cards.All(c => (string?)c["style"]?["background"] == "#26808080"),
-        "Transparent root and translucent cards retained");
-    Check((string?)FindById(root, "source")?["type"] == "device_picker" && (string?)FindById(root, "source")?["flow"] == "render",
-        "Native render device_picker used for source and target");
+    Check(root["style"] == null && cards.Length == 2 && cards.All(c => c["style"] is null),
+        "Transparent root and pure native SonicRoute cards (no muddy #26808080 fill)");
+    Check(!HasIcon(root, "Volume"), "Invalid UiIcon.Volume removed (only Lite+Full safe icons used)");
+    Check((string?)initialState["source_id"] == "@@SYSTEM_DEFAULT@@" &&
+          FindById(root, "source")?["includeDefault"]?.GetValue<bool>() == true &&
+          FindById(root, "source")?["style"] is null &&
+          FindById(root, "source")?["text"] is null &&
+          FindById(root, "destination")?["style"] is null &&
+          FindById(root, "destination")?["text"] is null,
+        "Default source follows system default output with native $bind device_pickers");
+    Check((string?)FindById(root, "live_spectrum")?["type"] == "spectrum" &&
+          (string?)FindById(root, "live_spectrum")?["source"] == "$meter_src" &&
+          (string?)FindById(root, "preset")?["type"] == "tabs" &&
+          (int?)FindById(root, "preset")?["style"]?["transition"] == 180 &&
+          (string?)FindById(root, "hero_header")?["type"] == "section_header" &&
+          (string?)FindById(root, "help_panel")?["type"] == "collapsible",
+        "SonicRoute native controls (live spectrum, 180ms tabs, section_header, collapsible) verified");
 
     // Verify dynamic language switching on re-sent configure.
     await Send(new { type = "configure", data = config, language = "en-US" });
@@ -127,6 +182,9 @@ try
 
     await Send(new { type = "configure", data = config, language = "zh-CN" });
     _ = await Take("ui.set_view");
+
+    // From this point on, ZERO ui.set_view rebuilds should happen across EVERY interaction & lifecycle event!
+    forbidSetView = true;
 
     await Send(new
     {
@@ -137,41 +195,51 @@ try
             permissions = new[] { "audio.background" }
         }
     });
-    _ = await Take("ui.set_view");
+    _ = await Take("ui.patch_state");
 
     async Task UiEvent(string node, string verb, string? value = null) =>
         await Send(new { type = "ui.event", id = "endpoint", node, verb, value });
 
-    await UiEvent("source", "change", devices[0]); _ = await Take("ui.set_view");
-    await UiEvent("destination", "change", devices[1]); _ = await Take("ui.set_view");
+    await UiEvent("source", "change", devices[0]);
+    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[0]);
+    await UiEvent("destination", "change", devices[1]);
+    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["dest_id"] == devices[1]);
 
-    // Test swap button.
-    await UiEvent("swap", "onClick"); _ = await Take("ui.set_view");
+    // Test swap button via ui.patch_state (no view rebuild!).
+    await UiEvent("swap", "onClick");
+    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[1]);
     var swapped = JsonNode.Parse(File.ReadAllText(Path.Combine(config, "selection.json")))!;
-    Check((string?)swapped["a"] == devices[1] && (string?)swapped["b"] == devices[0], "Swap reverses source and destination and persists");
-    await UiEvent("swap", "onClick"); _ = await Take("ui.set_view");
+    Check((string?)swapped["a"] == devices[1] && (string?)swapped["b"] == devices[0],
+        "Swap reverses source and destination cleanly via ui.patch_state");
+    await UiEvent("swap", "onClick");
+    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[0]);
 
-    // Test gain, mute, and latency preset persistence (keep muted=true so real WASAPI outputs pure silence during test!).
-    await UiEvent("gain", "change", "135"); _ = await Take("ui.set_view");
-    await UiEvent("mute", "onClick"); _ = await Take("ui.set_view");
-    await UiEvent("preset", "change", "低延迟"); _ = await Take("ui.set_view");
+    // Test gain crossing 100%, mute, and latency preset via ui.patch_state (never cancels slider drag or tabs slide!).
+    await UiEvent("gain", "change", "135");
+    var g1 = await Take("ui.patch_state", f => (int?)f["ui"]?["gain"] == 135);
+    Check(g1["ui"]?["gain_is_100"]?.GetValue<bool>() == false, "Gain drag crossing 100% updates via ui.patch_state without canceling drag");
+    await UiEvent("mute", "onClick");
+    _ = await Take("ui.patch_state", f => f["ui"]?["is_muted"]?.GetValue<bool>() == true);
+    await UiEvent("preset", "change", "低延迟");
+    var pPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["preset"] == "低延迟");
+    Check(pPatch["ui"]?["meter_src"] is null, "Preset tabs switch patches state without structural rebuild (180ms pill slide preserved)");
     var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(config, "selection.json")))!;
     Check((int)saved["gain"]! == 135 && (bool)saved["muted"]! && (string?)saved["preset"] == "low",
         "Gain, mute, and low-latency preset persist cleanly");
 
     // Verify mismatched source rejection.
     await UiEvent("toggle", "onClick");
-    var badTap = await Take("audio.tap"); _ = await Take("ui.set_view");
+    var badTap = await Take("audio.tap");
     Check((string?)badTap["value"] == "device:" + devices[0] && badTap["ui"]!["background"]!.GetValue<bool>(),
         "Only selected render source is requested with background tap");
     await Send(new { type = "open", node = "tap", stream = "bad", map = "unused", signal = "unused", payload = new { kind = "device", source = "device:wrong" } });
     await Send(new { type = "reply", id = (string?)badTap["id"], ok = true });
-    Check((await Take("audio.tap"))["value"] is null, "Mismatched host stream rejected and detached");
-    _ = await Take("ui.set_view");
+    Check((await Take("audio.tap", f => f["value"] is null))["value"] is null, "Mismatched host stream rejected and detached");
+    _ = await Take("ui.patch_state", f => f["ui"]?["status_is_err"]?.GetValue<bool>() == true);
 
     // Start valid real WASAPI render stream with extended ring header and muted non-zero PCM.
     await UiEvent("toggle", "onClick");
-    var tap = await Take("audio.tap"); _ = await Take("ui.set_view");
+    var tap = await Take("audio.tap", f => f["value"] != null);
     using var map = MemoryMappedFile.CreateNew(uniq + "-pcm", 192 + 8192 * 8);
     using var mem = map.CreateViewAccessor();
     using var evt = new EventWaitHandle(false, EventResetMode.AutoReset, uniq + "-event");
@@ -183,10 +251,18 @@ try
     await Send(new { type = "open", node = "tap", stream = "good", map = uniq + "-pcm", signal = uniq + "-event", payload = new { kind = "device", source = "device:" + devices[0] } });
     await Send(new { type = "reply", id = (string?)tap["id"], ok = true });
 
-    var readyView = await Take("ui.set_view");
-    var navLive = await Take("ui.patch_nav");
+    var readyPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["toggle_btn"] == "停止跟播");
+    var navLive = await Take("ui.patch_nav", f => (string?)f["ui"]?["badge"] == "LIVE");
     Check((string?)navLive["ui"]!["badge"] == "LIVE", "Sidebar LIVE badge set via ui.patch_nav");
-    Check((string?)FindById(readyView["ui"]!["root"], "toggle")?["text"] == "停止跟播", "Real WASAPI endpoint opens and starts");
+    Check((string?)readyPatch["ui"]?["toggle_btn"] == "停止跟播", "Real WASAPI endpoint opens and starts");
+    string? readyMeter = (string?)readyPatch["ui"]?["meter_src"];
+    if (readyMeter != "device:" + devices[0])
+    {
+        var meterOnPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["meter_src"] == "device:" + devices[0]);
+        readyMeter = (string?)meterOnPatch["ui"]?["meter_src"];
+    }
+    Check(readyMeter == "device:" + devices[0],
+        "Live spectrum binds to active source device (immediately or once animation guard settles)");
 
     await Send(new { type = "ui.resume", id = "endpoint" });
     // Feed 4,800 frames of 0.25f PCM while muted (exercises SIMD sanitize & mute path silently).
@@ -200,17 +276,22 @@ try
     }
     Check(mem.ReadInt64(128) == 4800, "Shared-memory consumer drains 4,800 PCM frames");
 
-    var livePatch = await Take("ui.patch_state");
-    Check(((string?)livePatch["ui"]?["telemetry"])?.Contains("4") == true, "Extended ring telemetry reports updated host drop count via ui.patch_state");
+    var livePatch = await Take("ui.patch_state", f => ((string?)f["ui"]?["status_line"])?.Contains("4") == true);
+    Check(((string?)livePatch["ui"]?["status_line"])?.Contains("4") == true && (string?)livePatch["ui"]?["status_badge"] == "正在跟播",
+        "Extended ring telemetry reports updated host drop count and live badge via ui.patch_state");
 
     await Send(new { type = "ui.suspend", id = "endpoint" });
     _ = await Take("heartbeat");
 
     await Send(new { type = "close", stream = "good" });
-    Check((await Take("audio.tap"))["value"] is null, "Host close detaches stream");
-    _ = await Take("ui.set_view");
-    var navClear = await Take("ui.patch_nav");
+    Check((await Take("audio.tap", f => f["value"] is null))["value"] is null, "Host close detaches stream");
+    var meterOffPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["meter_src"] == "");
+    Check((string?)meterOffPatch["ui"]?["meter_src"] == "", "Stopping clears spectrum meter_src to empty string (0% idle FFT CPU)");
+    var navClear = await Take("ui.patch_nav", f => (string?)f["ui"]?["badge"] == "");
     Check((string?)navClear["ui"]!["badge"] == "", "Sidebar LIVE badge cleared on stop");
+
+    Check(unexpectedSetViewCount == 0,
+        "Zero ui.set_view rebuilds across ALL interactions and lifecycle transitions (animations & scroll preserved!)");
 
     var sw = Stopwatch.StartNew();
     await Send(new { type = "shutdown" });
@@ -221,5 +302,8 @@ try
 finally
 {
     if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); }
+    string err = "";
+    try { err = await stderrTask.WaitAsync(TimeSpan.FromSeconds(1)); } catch { }
+    if (!string.IsNullOrWhiteSpace(err)) Console.Error.WriteLine("=== PLUGIN STDERR ===\n" + err);
     if (Directory.Exists(config)) Directory.Delete(config, true);
 }

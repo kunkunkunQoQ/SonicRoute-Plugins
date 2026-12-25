@@ -5,6 +5,38 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
+
+internal sealed class AsyncSignal
+{
+    readonly object gate = new();
+    TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal Task WaitTask
+    {
+        get { lock (gate) return tcs.Task; }
+    }
+
+    internal void Set()
+    {
+        TaskCompletionSource toComplete;
+        lock (gate)
+        {
+            toComplete = tcs;
+            if (toComplete.Task.IsCompleted) return;
+        }
+        toComplete.TrySetResult();
+    }
+
+    internal void Reset()
+    {
+        lock (gate)
+        {
+            if (tcs.Task.IsCompleted)
+                tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+}
 
 internal static class Strings
 {
@@ -26,32 +58,48 @@ internal static class Strings
         (Lang.ZhTw, "title") => "裝置跟播",
         (Lang.EnUs, "title") => "Endpoint Mirror",
 
-        (Lang.ZhCn, "source") => "原播放设备",
-        (Lang.ZhTw, "source") => "原播放裝置",
-        (Lang.EnUs, "source") => "Source playback device",
+        (Lang.ZhCn, "subtitle") => "把一台设备的声音实时同步给另一台耳机或音箱 · 不改系统默认设备",
+        (Lang.ZhTw, "subtitle") => "把一台裝置的聲音即時同步給另一台耳機或喇叭 · 不改系統預設裝置",
+        (Lang.EnUs, "subtitle") => "Copy playback audio in real time to a second headset or speaker without changing defaults",
 
-        (Lang.ZhCn, "dest") => "跟播设备",
-        (Lang.ZhTw, "dest") => "跟播裝置",
-        (Lang.EnUs, "dest") => "Mirror output device",
+        (Lang.ZhCn, "hero.need_dest") => "已选好声音来源，再选一台跟播设备即可同时出声",
+        (Lang.ZhTw, "hero.need_dest") => "已選好聲音來源，再選一台跟播裝置即可同時出聲",
+        (Lang.EnUs, "hero.need_dest") => "Source ready — pick a target device below to mirror audio",
 
-        (Lang.ZhCn, "role.src") => "来源",
-        (Lang.ZhTw, "role.src") => "來源",
-        (Lang.EnUs, "role.src") => "Source",
+        (Lang.ZhCn, "hero.ready_fmt") => "准备就绪 · {0} → {1}",
+        (Lang.ZhTw, "hero.ready_fmt") => "準備就緒 · {0} → {1}",
+        (Lang.EnUs, "hero.ready_fmt") => "Ready · {0} → {1}",
 
-        (Lang.ZhCn, "role.dst") => "目标",
-        (Lang.ZhTw, "role.dst") => "目標",
-        (Lang.EnUs, "role.dst") => "Target",
+        (Lang.ZhCn, "hero.connecting") => "正在连接原播放设备…",
+        (Lang.ZhTw, "hero.connecting") => "正在連線原播放裝置…",
+        (Lang.EnUs, "hero.connecting") => "Connecting to source device...",
 
-        (Lang.ZhCn, "flow.hint") => "将原设备的声音实时复制到",
-        (Lang.ZhTw, "flow.hint") => "將原裝置的聲音即時複製到",
-        (Lang.EnUs, "flow.hint") => "Copy playback audio in real time to",
+        (Lang.ZhCn, "hero.live_fmt") => "正在跟播 · {0} → {1}",
+        (Lang.ZhTw, "hero.live_fmt") => "正在跟播 · {0} → {1}",
+        (Lang.EnUs, "hero.live_fmt") => "Mirroring · {0} → {1}",
 
-        (Lang.ZhCn, "pick") => "请选择播放设备",
-        (Lang.ZhTw, "pick") => "請選擇播放裝置",
-        (Lang.EnUs, "pick") => "Select a playback device",
+        (Lang.ZhCn, "hero.check") => "设备状态需要确认",
+        (Lang.ZhTw, "hero.check") => "裝置狀態需要確認",
+        (Lang.EnUs, "hero.check") => "Check device selection",
 
-        (Lang.ZhCn, "swap") => "交换设备",
-        (Lang.ZhTw, "swap") => "交換裝置",
+        (Lang.ZhCn, "label.source") => "听哪台",
+        (Lang.ZhTw, "label.source") => "聽哪台",
+        (Lang.EnUs, "label.source") => "Source",
+
+        (Lang.ZhCn, "label.dest") => "传给谁",
+        (Lang.ZhTw, "label.dest") => "傳給誰",
+        (Lang.EnUs, "label.dest") => "Mirror to",
+
+        (Lang.ZhCn, "pick.dest") => "请选择要同步出声的耳机或音箱",
+        (Lang.ZhTw, "pick.dest") => "請選擇要同步出聲的耳機或喇叭",
+        (Lang.EnUs, "pick.dest") => "Select second headset or speaker",
+
+        (Lang.ZhCn, "pick.src") => "请选择原播放设备",
+        (Lang.ZhTw, "pick.src") => "請選擇原播放裝置",
+        (Lang.EnUs, "pick.src") => "Select source playback device",
+
+        (Lang.ZhCn, "swap") => "对调设备",
+        (Lang.ZhTw, "swap") => "對調裝置",
         (Lang.EnUs, "swap") => "Swap",
 
         (Lang.ZhCn, "start") => "开始跟播",
@@ -62,32 +110,28 @@ internal static class Strings
         (Lang.ZhTw, "stop") => "停止跟播",
         (Lang.EnUs, "stop") => "Stop mirroring",
 
-        (Lang.ZhCn, "refresh") => "刷新状态",
-        (Lang.ZhTw, "refresh") => "重新整理",
-        (Lang.EnUs, "refresh") => "Refresh",
+        (Lang.ZhCn, "cancel_connect") => "取消连接",
+        (Lang.ZhTw, "cancel_connect") => "取消連線",
+        (Lang.EnUs, "cancel_connect") => "Cancel",
 
-        (Lang.ZhCn, "help.show") => "使用说明",
-        (Lang.ZhTw, "help.show") => "使用說明",
-        (Lang.EnUs, "help.show") => "Guide",
+        (Lang.ZhCn, "hint.ready") => "点上方按钮即可两台设备同时出声，关掉窗口后也会在后台继续跟播",
+        (Lang.ZhTw, "hint.ready") => "點上方按鈕即可兩台裝置同時出聲，關掉視窗後也會在背景繼續跟播",
+        (Lang.EnUs, "hint.ready") => "Click above so both devices play together — keeps running after closing the window",
 
-        (Lang.ZhCn, "help.hide") => "收起说明",
-        (Lang.ZhTw, "help.hide") => "收合說明",
-        (Lang.EnUs, "help.hide") => "Hide guide",
+        (Lang.ZhCn, "hint.need_dest") => "上面默认跟着系统播放设备走，只需在「传给谁」里选第二台耳机或音箱",
+        (Lang.ZhTw, "hint.need_dest") => "上面預設跟著系統播放裝置走，只需在「傳給誰」裡選第二台耳機或喇叭",
+        (Lang.EnUs, "hint.need_dest") => "Source follows your system default output — just pick a second device above",
 
-        (Lang.ZhCn, "help.body") => "通过 SonicRoute 宿主端点环回取流，以 WASAPI 共享模式输出到跟播设备。不改变系统默认设备或应用路由，不录音、不联网；关闭窗口后可继续在后台运行，停用插件或退出 SonicRoute 即停止。",
-        (Lang.ZhTw, "help.body") => "透過 SonicRoute 宿主端點環回取流，以 WASAPI 共用模式輸出至跟播裝置。不改變系統預設裝置或應用程式路由，不錄音、不聯網；關閉視窗後可繼續在背景執行，停用外掛或結束 SonicRoute 即停止。",
-        (Lang.EnUs, "help.body") => "Captures audio via SonicRoute endpoint loopback and plays it to the mirror device in WASAPI shared mode without changing defaults or app routes. Runs offline in the background after closing the window, and stops when disabled or SonicRoute exits.",
-
-        (Lang.ZhCn, "controls.title") => "跟播输出设置",
-        (Lang.ZhTw, "controls.title") => "跟播輸出設定",
-        (Lang.EnUs, "controls.title") => "Mirror Output",
+        (Lang.ZhCn, "controls.title") => "跟播音量与同步手感",
+        (Lang.ZhTw, "controls.title") => "跟播音量與同步手感",
+        (Lang.EnUs, "controls.title") => "Mirror Volume & Sync",
 
         (Lang.ZhCn, "mute") => "静音",
         (Lang.ZhTw, "mute") => "靜音",
         (Lang.EnUs, "mute") => "Mute",
 
-        (Lang.ZhCn, "unmute") => "取消静音",
-        (Lang.ZhTw, "unmute") => "取消靜音",
+        (Lang.ZhCn, "unmute") => "恢复",
+        (Lang.ZhTw, "unmute") => "恢復",
         (Lang.EnUs, "unmute") => "Unmute",
 
         (Lang.ZhCn, "muted") => "已静音",
@@ -98,73 +142,97 @@ internal static class Strings
         (Lang.ZhTw, "reset") => "100%",
         (Lang.EnUs, "reset") => "100%",
 
-        (Lang.ZhCn, "buffer") => "缓冲模式",
-        (Lang.ZhTw, "buffer") => "緩衝模式",
-        (Lang.EnUs, "buffer") => "Buffer",
+        (Lang.ZhCn, "buffer") => "同步手感",
+        (Lang.ZhTw, "buffer") => "同步手感",
+        (Lang.EnUs, "buffer") => "Sync feel",
 
         (Lang.ZhCn, "preset.low") => "低延迟",
         (Lang.ZhTw, "preset.low") => "低延遲",
         (Lang.EnUs, "preset.low") => "Low latency",
 
-        (Lang.ZhCn, "preset.balanced") => "平衡",
-        (Lang.ZhTw, "preset.balanced") => "平衡",
+        (Lang.ZhCn, "preset.balanced") => "平衡（推荐）",
+        (Lang.ZhTw, "preset.balanced") => "平衡（推薦）",
         (Lang.EnUs, "preset.balanced") => "Balanced",
 
-        (Lang.ZhCn, "preset.stable") => "稳定",
-        (Lang.ZhTw, "preset.stable") => "穩定",
+        (Lang.ZhCn, "preset.stable") => "更稳防卡",
+        (Lang.ZhTw, "preset.stable") => "更穩防卡",
         (Lang.EnUs, "preset.stable") => "Stable",
 
         (Lang.ZhCn, "badge.idle") => "未开启",
         (Lang.ZhTw, "badge.idle") => "未開啟",
         (Lang.EnUs, "badge.idle") => "Stopped",
 
-        (Lang.ZhCn, "badge.connecting") => "正在连接",
-        (Lang.ZhTw, "badge.connecting") => "正在連線",
+        (Lang.ZhCn, "badge.connecting") => "连接中…",
+        (Lang.ZhTw, "badge.connecting") => "連線中…",
         (Lang.EnUs, "badge.connecting") => "Connecting",
 
-        (Lang.ZhCn, "badge.waiting") => "已连接 · 等待音频",
-        (Lang.ZhTw, "badge.waiting") => "已連線 · 等待音訊",
-        (Lang.EnUs, "badge.waiting") => "Connected · Waiting",
+        (Lang.ZhCn, "badge.waiting") => "等待声音",
+        (Lang.ZhTw, "badge.waiting") => "等待聲音",
+        (Lang.EnUs, "badge.waiting") => "Waiting",
 
-        (Lang.ZhCn, "badge.live") => "跟播已连接",
-        (Lang.ZhTw, "badge.live") => "跟播已連線",
+        (Lang.ZhCn, "badge.live") => "正在跟播",
+        (Lang.ZhTw, "badge.live") => "正在跟播",
         (Lang.EnUs, "badge.live") => "Mirroring",
 
-        (Lang.ZhCn, "badge.check") => "需要检查",
-        (Lang.ZhTw, "badge.check") => "需要檢查",
-        (Lang.EnUs, "badge.check") => "Check status",
+        (Lang.ZhCn, "badge.check") => "需检查",
+        (Lang.ZhTw, "badge.check") => "需檢查",
+        (Lang.EnUs, "badge.check") => "Check",
 
-        (Lang.ZhCn, "dev.disconnected") => "已断开 · ",
-        (Lang.ZhTw, "dev.disconnected") => "已中斷 · ",
-        (Lang.EnUs, "dev.disconnected") => "Disconnected · ",
+        (Lang.ZhCn, "help.title") => "使用说明与注意事项",
+        (Lang.ZhTw, "help.title") => "使用說明與注意事項",
+        (Lang.EnUs, "help.title") => "Guide & Notes",
 
-        (Lang.ZhCn, "dev.unavailable") => "所选设备不可用",
-        (Lang.ZhTw, "dev.unavailable") => "所選裝置不可用",
-        (Lang.EnUs, "dev.unavailable") => "Selected device unavailable",
+        (Lang.ZhCn, "help.body") => "通过 SonicRoute 宿主端点环回实时取流，以 WASAPI 共享模式同步输出到跟播设备。不修改系统默认设备或应用路由，不录音、不联网；耳机拔插或默认设备切换时会自动感知；请勿把两台设备互相对跟以免产生回声环路。",
+        (Lang.ZhTw, "help.body") => "透過 SonicRoute 宿主端點環回即時取流，以 WASAPI 共用模式同步輸出至跟播裝置。不修改系統預設裝置或應用程式路由，不錄音、不聯網；耳機拔插或預設裝置切換時會自動感知；請勿把兩台裝置互相對跟以免產生回聲環路。",
+        (Lang.EnUs, "help.body") => "Captures playback via SonicRoute endpoint loopback and outputs in WASAPI shared mode without altering defaults or app routes. Detects hot-plug and default device switches automatically; never mirror two devices back into each other.",
 
-        (Lang.ZhCn, "err.same") => "请选择两台不同的播放设备",
-        (Lang.ZhTw, "err.same") => "請選擇兩台不同的播放裝置",
-        (Lang.EnUs, "err.same") => "Select two different playback devices",
+        (Lang.ZhCn, "privacy.note") => "纯本地内存实时转发 · 不录音、不写硬盘、不联网",
+        (Lang.ZhTw, "privacy.note") => "純本機記憶體即時轉發 · 不錄音、不寫硬碟、不聯網",
+        (Lang.EnUs, "privacy.note") => "Local RAM streaming only · no recording, disk writes, or network",
 
-        (Lang.ZhCn, "err.checking") => "正在核对宿主支持",
-        (Lang.ZhTw, "err.checking") => "正在核對宿主支援",
-        (Lang.EnUs, "err.checking") => "Checking host capabilities",
+        (Lang.ZhCn, "refresh") => "重新检测设备",
+        (Lang.ZhTw, "refresh") => "重新偵測裝置",
+        (Lang.EnUs, "refresh") => "Recheck devices",
 
-        (Lang.ZhCn, "err.unsupported") => "当前宿主不支持后台端点采集，请升级至 SonicRoute 2.20+",
-        (Lang.ZhTw, "err.unsupported") => "目前宿主不支援背景端點擷取，請升級至 SonicRoute 2.20+",
-        (Lang.EnUs, "err.unsupported") => "Host does not support background endpoint tap (requires SonicRoute 2.20+)",
+        (Lang.ZhCn, "dev.sys_default") => "默认设备",
+        (Lang.ZhTw, "dev.sys_default") => "預設裝置",
+        (Lang.EnUs, "dev.sys_default") => "Default output",
 
-        (Lang.ZhCn, "err.wrong_source") => "启动失败 · 宿主返回的音频流不是所选原播放设备",
-        (Lang.ZhTw, "err.wrong_source") => "啟動失敗 · 宿主傳回的音訊串流不是所選原播放裝置",
-        (Lang.EnUs, "err.wrong_source") => "Start failed · Host stream does not match the selected source device",
+        (Lang.ZhCn, "dev.disconnected_fmt") => "设备已断开（{0}），重新插上后会自动恢复可选",
+        (Lang.ZhTw, "dev.disconnected_fmt") => "裝置已中斷（{0}），重新插上後會自動恢復可選",
+        (Lang.EnUs, "dev.disconnected_fmt") => "Device disconnected ({0}); reconnect it to continue",
+
+        (Lang.ZhCn, "dev.no_default") => "当前没有可用的系统默认播放设备",
+        (Lang.ZhTw, "dev.no_default") => "目前沒有可用的系統預設播放裝置",
+        (Lang.EnUs, "dev.no_default") => "No active system default playback device",
+
+        (Lang.ZhCn, "err.same") => "听哪台和传给谁不能是同一台设备，请换一台",
+        (Lang.ZhTw, "err.same") => "聽哪台和傳給誰不能是同一台裝置，請換一台",
+        (Lang.EnUs, "err.same") => "Source and target cannot be the same playback device",
+
+        (Lang.ZhCn, "err.default_loop") => "系统默认设备与跟播目标相同，已自动停止避免回声",
+        (Lang.ZhTw, "err.default_loop") => "系統預設裝置與跟播目標相同，已自動停止避免回聲",
+        (Lang.EnUs, "err.default_loop") => "System default switched onto the target device — stopped to avoid echo",
+
+        (Lang.ZhCn, "err.checking") => "正在连接 SonicRoute…",
+        (Lang.ZhTw, "err.checking") => "正在連線 SonicRoute…",
+        (Lang.EnUs, "err.checking") => "Connecting to SonicRoute...",
+
+        (Lang.ZhCn, "err.unsupported") => "请升级至 SonicRoute 2.20 或更新版本",
+        (Lang.ZhTw, "err.unsupported") => "請升級至 SonicRoute 2.20 或更新版本",
+        (Lang.EnUs, "err.unsupported") => "Requires SonicRoute 2.20 or later",
+
+        (Lang.ZhCn, "err.wrong_source") => "启动失败 · 宿主返回的音频流与所选原设备不符",
+        (Lang.ZhTw, "err.wrong_source") => "啟動失敗 · 宿主傳回的音訊串流與所選原裝置不符",
+        (Lang.EnUs, "err.wrong_source") => "Start failed · Host stream does not match selected source device",
 
         (Lang.ZhCn, "err.multi_stream") => "启动失败 · 收到多个音频流，请移除手动路由后重试",
         (Lang.ZhTw, "err.multi_stream") => "啟動失敗 · 收到多個音訊串流，請移除手動路由後重試",
-        (Lang.EnUs, "err.multi_stream") => "Start failed · Multiple audio streams received; remove manual routes and retry",
+        (Lang.EnUs, "err.multi_stream") => "Start failed · Multiple audio streams received; remove manual routes",
 
         (Lang.ZhCn, "err.tap_denied") => "启动失败 · 宿主未授予后台采集或未打开音频流",
         (Lang.ZhTw, "err.tap_denied") => "啟動失敗 · 宿主未授予背景擷取或未開啟音訊串流",
-        (Lang.EnUs, "err.tap_denied") => "Start failed · Background capture not granted or stream could not open",
+        (Lang.EnUs, "err.tap_denied") => "Start failed · Background capture not granted or stream failed",
 
         (Lang.ZhCn, "err.timeout") => "启动失败 · 等待宿主音频流超时",
         (Lang.ZhTw, "err.timeout") => "啟動失敗 · 等待宿主音訊串流逾時",
@@ -190,9 +258,9 @@ internal static class Strings
         (Lang.ZhTw, "msg.waiting_tap") => "正在請求宿主建立背景端點音訊串流…",
         (Lang.EnUs, "msg.waiting_tap") => "Requesting host background endpoint stream...",
 
-        (Lang.ZhCn, "msg.changed") => "已更改设备，请重新开始跟播",
-        (Lang.ZhTw, "msg.changed") => "已變更裝置，請重新開始跟播",
-        (Lang.EnUs, "msg.changed") => "Device changed; click Start mirroring to resume",
+        (Lang.ZhCn, "msg.changed") => "已更换设备，点上方「开始跟播」即可继续",
+        (Lang.ZhTw, "msg.changed") => "已更換裝置，點上方「開始跟播」即可繼續",
+        (Lang.EnUs, "msg.changed") => "Device changed — click Start mirroring to continue",
 
         (Lang.ZhCn, "msg.start_fail_prefix") => "启动失败 · ",
         (Lang.ZhTw, "msg.start_fail_prefix") => "啟動失敗 · ",
@@ -202,9 +270,13 @@ internal static class Strings
         (Lang.ZhTw, "msg.stop_prefix") => "已停止 · ",
         (Lang.EnUs, "msg.stop_prefix") => "Stopped · ",
 
-        (Lang.ZhCn, "telemetry.fmt") => "缓冲 {0:F0} ms · 宿主丢帧 {1} · 重置 {2}",
-        (Lang.ZhTw, "telemetry.fmt") => "緩衝 {0:F0} ms · 宿主掉幀 {1} · 重置 {2}",
-        (Lang.EnUs, "telemetry.fmt") => "Buffer {0:F0} ms · Host drops {1} · Resets {2}",
+        (Lang.ZhCn, "telemetry.fmt") => "✓ 实时同步中 · 缓冲 {0:F0} ms · 宿主丢帧 {1} · 重置 {2}",
+        (Lang.ZhTw, "telemetry.fmt") => "✓ 即時同步中 · 緩衝 {0:F0} ms · 宿主掉幀 {1} · 重置 {2}",
+        (Lang.EnUs, "telemetry.fmt") => "✓ Syncing · Buffer {0:F0} ms · Host drops {1} · Resets {2}",
+
+        (Lang.ZhCn, "telemetry.wait") => "已连接 · 原设备播放声音后会自动同步出声",
+        (Lang.ZhTw, "telemetry.wait") => "已連線 · 原裝置播放聲音後會自動同步出聲",
+        (Lang.EnUs, "telemetry.wait") => "Connected · Starts playing automatically once the source emits sound",
 
         _ => key
     };
@@ -293,6 +365,7 @@ internal sealed class Mirror : IDisposable
     readonly CancellationTokenSource cancel = new();
     readonly FloatRing ring;
     readonly BufferProfile profile;
+    readonly Action onWake;
     string? source, target;
     NativeOutput? render;
     Exception? fault;
@@ -302,9 +375,10 @@ internal sealed class Mirror : IDisposable
     long hostDrops;
     Task? consumer;
 
-    internal Mirror(BufferProfile profile, int initialGainPercent, bool initialMuted)
+    internal Mirror(BufferProfile profile, int initialGainPercent, bool initialMuted, Action onWake)
     {
         this.profile = profile;
+        this.onWake = onWake;
         ring = new FloatRing(profile);
         gainPercent = Math.Clamp(initialGainPercent, 0, 200);
         muted = initialMuted ? 1 : 0;
@@ -327,7 +401,8 @@ internal sealed class Mirror : IDisposable
 
     void Fail(Exception e)
     {
-        if (!cancel.IsCancellationRequested) Interlocked.CompareExchange(ref fault, e, null);
+        if (!cancel.IsCancellationRequested && Interlocked.CompareExchange(ref fault, e, null) == null)
+            onWake();
     }
 
     public void Start(string a, string b, string mapName, string signalName)
@@ -383,7 +458,7 @@ internal sealed class Mirror : IDisposable
                     if (samples > 0)
                     {
                         ring.Write(scratch.AsSpan(0, samples));
-                        Volatile.Write(ref received, 1);
+                        if (Interlocked.Exchange(ref received, 1) == 0) onWake();
                     }
                     if (WaitHandle.WaitAny(wait, 100) == 0) break;
                 }
@@ -410,15 +485,24 @@ internal sealed class Mirror : IDisposable
 
 internal sealed class App(Stream pipe)
 {
+    const string ViewId = "endpoint";
+    const string Sink = "tap";
+    const int AnimationGuardMs = 240;
+
     readonly StreamReader input = new(pipe, new UTF8Encoding(false), false, 4096, true);
     readonly StreamWriter output = new(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true, NewLine = "\n" };
+    readonly AsyncSignal wake = new();
 
-    string a = "", b = "", dir = "";
+    // Out-of-the-box default: Source follows system default playback device so users only pick one target device!
+    string a = CoreAudio.SystemDefaultRenderId;
+    string b = "";
+    string dir = "";
     int gainPercent = 100;
     bool muted;
     BufferProfile preset = BufferProfile.Balanced;
     Strings.Lang lang = Strings.Lang.ZhCn;
-    bool showHelp;
+    bool registered;
+    bool helpExpanded;
     bool suspended = true;
     bool tapSupported;
     bool patchNavSupported;
@@ -430,21 +514,39 @@ internal sealed class App(Stream pipe)
 
     Mirror? engine;
     string? request, activeStream;
+    string activeTapSourceId = "";
+    string pendingTapSourceId = "";
     long requestAt;
     int opened;
     bool wrongSource;
     (string Stream, string Map, string Signal) opening;
+
+    DeviceWatcher? deviceWatcher;
+    long deviceChangeDueAt;
+
+    // Animation-preserving diff state (zero unnecessary ui.set_view rebuilds!)
+    long lastInteractiveAnimAt;
+    long meterSyncDueAt;
+    long presetReconnectDueAt;
+    string lastSentMeterSrc = "";
     double lastPatchedPeak = -1;
-    string lastPatchedTelemetry = "";
-    const string Sink = "tap";
+    string lastPatchedStatusLine = "";
+    string lastPatchedBadge = "";
+    bool lastPatchedBadgeIdle = true;
+    string lastPatchedHero = "";
 
     string T(string key) => Strings.T(lang, key);
+    string F(string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, T(key), args);
     static string Str(JsonElement j, string name) => j.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     static int IntVal(JsonElement j, string name, int fallback) => j.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : fallback;
     static bool BoolVal(JsonElement j, string name, bool fallback) => j.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
     static Dictionary<string, object?> J(params (string Key, object? Value)[] fields) => Wire.Object(fields);
 
-    async Task Send(object v) => await output.WriteLineAsync(Wire.Encode(v)).WaitAsync(TimeSpan.FromSeconds(2));
+    async Task Send(object v) => await output.WriteLineAsync(Wire.Encode(v)).WaitAsync(TimeSpan.FromSeconds(5));
+
+    bool IsSourceDefault() =>
+        string.IsNullOrWhiteSpace(a) ||
+        string.Equals(a, CoreAudio.SystemDefaultRenderId, StringComparison.OrdinalIgnoreCase);
 
     void SetStatus(string key, string detail = "", bool failed = false)
     {
@@ -469,13 +571,14 @@ internal sealed class App(Stream pipe)
             if (!File.Exists(p) || new FileInfo(p).Length > 16384) return;
             using var doc = JsonDocument.Parse(File.ReadAllText(p));
             var root = doc.RootElement;
-            a = Str(root, "a");
+            string savedA = Str(root, "a");
+            a = string.IsNullOrWhiteSpace(savedA) ? CoreAudio.SystemDefaultRenderId : savedA;
             b = Str(root, "b");
             gainPercent = Math.Clamp(IntVal(root, "gain", 100), 0, 200);
             muted = BoolVal(root, "muted", false);
             preset = BufferProfile.Parse(Str(root, "preset"));
         }
-        catch { a = b = ""; gainPercent = 100; muted = false; preset = BufferProfile.Balanced; }
+        catch { a = CoreAudio.SystemDefaultRenderId; b = ""; gainPercent = 100; muted = false; preset = BufferProfile.Balanced; }
     }
 
     bool Save()
@@ -497,15 +600,31 @@ internal sealed class App(Stream pipe)
         catch { return false; }
     }
 
-    (bool Active, string Warning) DeviceHealth(string id)
+    (bool Active, string ConcreteId, string Name, string Warning) ResolveSource()
     {
-        if (id.Length == 0) return (false, "");
-        try
+        if (IsSourceDefault())
         {
-            var dev = CoreAudio.Describe(id);
-            return dev.Active ? (true, "") : (false, T("dev.disconnected") + dev.Name);
+            var def = CoreAudio.GetDefaultRender();
+            if (def is null) return (false, "", T("dev.sys_default"), T("dev.no_default"));
+            return (true, def.Value.Id, def.Value.Name, "");
         }
-        catch { return (false, T("dev.unavailable")); }
+        var (ok, name) = CoreAudio.Describe(a);
+        string disp = name.Length > 0 ? name : a;
+        return ok ? (true, a, disp, "") : (false, a, disp, F("dev.disconnected_fmt", disp));
+    }
+
+    (bool Active, string Name, string Warning) ResolveDest()
+    {
+        if (string.IsNullOrWhiteSpace(b)) return (false, "", "");
+        var (ok, name) = CoreAudio.Describe(b);
+        string disp = name.Length > 0 ? name : b;
+        return ok ? (true, disp, "") : (false, disp, F("dev.disconnected_fmt", disp));
+    }
+
+    static string ShortName(string name)
+    {
+        if (name.Length <= 20) return name;
+        return name[..19] + "…";
     }
 
     string PresetLabel(BufferProfile p) => p.Id switch
@@ -522,82 +641,293 @@ internal sealed class App(Stream pipe)
         return BufferProfile.Balanced;
     }
 
-    string FormatTelemetry()
+    string ComputeMeterSource()
     {
-        if (engine is null) return "";
+        if (engine != null && activeTapSourceId.Length > 0 && !activeTapSourceId.Any(char.IsControl))
+            return "device:" + activeTapSourceId;
+        return "";
+    }
+
+    string FormatLiveStatusLine()
+    {
+        if (engine == null) return "";
+        if (!engine.Received) return T("telemetry.wait");
         return string.Format(CultureInfo.InvariantCulture, T("telemetry.fmt"),
             engine.BufferedMs, engine.HostDrops, engine.Overflows);
     }
 
-    object EndpointCard(string id, string title, string picked, string role, string warning)
+    static object NativeCard(List<(object Node, int Height)> rows, int padding = 16, int gap = 10)
     {
-        bool missing = warning.Length > 0;
-        var picker = picked.Length > 0
-            ? J(("type", "device_picker"), ("id", id), ("flow", "render"), ("height", 36), ("value", picked), ("onChange", id))
-            : J(("type", "device_picker"), ("id", id), ("flow", "render"), ("height", 36), ("text", T("pick")), ("value", ""), ("onChange", id));
-
-        var items = new List<object>
+        int totalH = padding * 2;
+        var children = new List<object>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
         {
-            J(("type", "row"), ("height", 24), ("gap", 9), ("children", new object[]
-            {
-                J(("type", "icon"), ("icon", "Speaker"), ("width", 18), ("height", 20), ("style", J(("color", "@accent")))),
-                J(("type", "text"), ("text", title), ("weight", 1), ("wrap", true), ("style", J(("fontSize", 15), ("fontWeight", 600)))),
-                J(("type", "badge"), ("text", role))
-            })),
-            picker
-        };
-        if (missing)
-            items.Add(J(("type", "text"), ("height", 28), ("text", warning), ("wrap", true), ("style", J(("color", "@fail"), ("fontSize", 12)))));
+            if (i > 0) totalH += gap;
+            totalH += rows[i].Height;
+            children.Add(rows[i].Node);
+        }
+        return J(("type", "card"), ("height", totalH), ("padding", padding), ("gap", gap), ("children", children));
+    }
 
-        return J(
-            ("type", "card"),
-            ("height", missing ? 132 : 96),
-            ("padding", 12),
-            ("gap", 8),
-            ("style", J(("background", "#26808080"), ("border", "@border"), ("stroke", 1), ("radius", 10), ("clip", true))),
-            ("children", items));
+    Dictionary<string, object?> BuildStateMap(bool includeMeter)
+    {
+        bool active = engine != null;
+        bool waiting = request != null;
+        var src = ResolveSource();
+        var dst = ResolveDest();
+        bool sameDevice = src.ConcreteId.Length > 0 && b.Length > 0 &&
+                          string.Equals(src.ConcreteId, b, StringComparison.OrdinalIgnoreCase);
+        bool valid = src.Active && dst.Active && !sameDevice;
+
+        string badgeText = active
+            ? (engine!.Received ? T("badge.live") : T("badge.waiting"))
+            : waiting ? T("badge.connecting")
+            : (statusFailed || sameDevice || src.Warning.Length > 0 || dst.Warning.Length > 0) ? T("badge.check")
+            : T("badge.idle");
+        bool badgeIdle = !active;
+
+        string heroTitle = active
+            ? F("hero.live_fmt", ShortName(src.Name), ShortName(dst.Name))
+            : waiting ? T("hero.connecting")
+            : b.Length == 0 ? T("hero.need_dest")
+            : valid ? F("hero.ready_fmt", ShortName(src.Name), ShortName(dst.Name))
+            : T("hero.check");
+
+        string statusLine;
+        bool statusIsErr;
+        if (active)
+        {
+            statusLine = FormatLiveStatusLine();
+            statusIsErr = false;
+        }
+        else if (FormatStatus() is { Length: > 0 } explicitStatus)
+        {
+            statusLine = explicitStatus;
+            statusIsErr = statusFailed;
+        }
+        else if (sameDevice)
+        {
+            statusLine = T("err.same");
+            statusIsErr = true;
+        }
+        else if (src.Warning.Length > 0)
+        {
+            statusLine = src.Warning;
+            statusIsErr = true;
+        }
+        else if (dst.Warning.Length > 0)
+        {
+            statusLine = dst.Warning;
+            statusIsErr = true;
+        }
+        else if (b.Length == 0)
+        {
+            statusLine = T("hint.need_dest");
+            statusIsErr = false;
+        }
+        else
+        {
+            statusLine = T("hint.ready");
+            statusIsErr = false;
+        }
+
+        string toggleBtn = active ? T("stop") : waiting ? T("cancel_connect") : T("start");
+        bool toggleDisabled = !active && !waiting && (!tapSupported || !valid);
+        bool swapDisabled = b.Length == 0 || !src.Active;
+        string gainLabel = muted ? T("muted") : $"{gainPercent}%";
+        double peak = active && !muted ? Math.Round(engine!.Peak, 3) : 0;
+
+        lastPatchedPeak = peak;
+        lastPatchedStatusLine = statusLine;
+        lastPatchedBadge = badgeText;
+        lastPatchedBadgeIdle = badgeIdle;
+        lastPatchedHero = heroTitle;
+
+        var map = J(
+            ("status_badge", badgeText),
+            ("badge_idle", badgeIdle),
+            ("hero_title", heroTitle),
+            ("source_id", a.Length > 0 ? a : T("pick.src")),
+            ("dest_id", b.Length > 0 ? b : T("pick.dest")),
+            ("swap_disabled", swapDisabled),
+            ("toggle_btn", toggleBtn),
+            ("toggle_disabled", toggleDisabled),
+            ("status_line", statusLine),
+            ("status_is_err", statusIsErr),
+            ("gain", gainPercent),
+            ("gain_label", gainLabel),
+            ("gain_is_100", gainPercent == 100),
+            ("is_muted", muted),
+            ("mute_btn", muted ? T("unmute") : T("mute")),
+            ("peak", peak),
+            ("preset", PresetLabel(preset)),
+            ("help_open", helpExpanded));
+
+        if (includeMeter)
+        {
+            string m = ComputeMeterSource();
+            lastSentMeterSrc = m;
+            map["meter_src"] = m;
+        }
+        return map;
+    }
+
+    object PageHeader() =>
+        J(("type", "row"), ("height", 50), ("gap", 12), ("align", "center"), ("children", new object[]
+        {
+            J(("type", "column"), ("weight", 1), ("height", 50), ("gap", 3), ("children", new object[]
+            {
+                J(("type", "text"), ("text", T("title")), ("height", 30),
+                    ("style", J(("fontSize", 22), ("fontWeight", 600)))),
+                J(("type", "text"), ("text", T("subtitle")), ("height", 17),
+                    ("style", J(("fontSize", 12), ("color", "@text.secondary"))))
+            })),
+            J(("type", "badge"), ("id", "status_badge"), ("$bind", "status_badge"), ("selected", "badge_idle"),
+                ("width", 90), ("height", 24),
+                ("style", J(
+                    ("fontSize", 11),
+                    ("radius", 12),
+                    ("color", "@accent"),
+                    ("background", "@nav.selected"),
+                    ("selected", J(("background", "@surface.alt"))),
+                    ("transition", 180))))
+        }));
+
+    object MainCard()
+    {
+        var rows = new List<(object, int)>
+        {
+            // 1. SonicRoute native section_header + Swap button
+            (J(("type", "row"), ("height", 26), ("gap", 10), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "section_header"), ("id", "hero_header"), ("icon", "Speaker"), ("$bind", "hero_title"),
+                    ("weight", 1), ("height", 26)),
+                J(("type", "secondary_button"), ("id", "swap"), ("icon", "Switch"), ("text", T("swap")),
+                    ("disabled", "swap_disabled"), ("onClick", "swap"),
+                    ("width", 102), ("height", 26), ("style", J(("fontSize", 12), ("radius", 6))))
+            })), 26),
+
+            // 2. Source device row (default = System Default Playback Device via includeDefault:true!)
+            (J(("type", "row"), ("height", 34), ("gap", 8), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "icon"), ("icon", "Speaker"), ("width", 16), ("height", 16),
+                    ("style", J(("color", "@accent")))),
+                J(("type", "text"), ("text", T("label.source")), ("width", 58), ("height", 34),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "device_picker"), ("id", "source"), ("flow", "render"), ("includeDefault", true),
+                    ("weight", 1), ("height", 32), ("$bind", "source_id"), ("onChange", "source"))
+            })), 34),
+
+            // 3. Target device row
+            (J(("type", "row"), ("height", 34), ("gap", 8), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "icon"), ("icon", "Headphones"), ("width", 16), ("height", 16),
+                    ("style", J(("color", "@accent")))),
+                J(("type", "text"), ("text", T("label.dest")), ("width", 58), ("height", 34),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "device_picker"), ("id", "destination"), ("flow", "render"),
+                    ("weight", 1), ("height", 32), ("$bind", "dest_id"), ("onChange", "destination"))
+            })), 34),
+
+            // 4. Live 60-144 FPS 32-band spectrum strip (reuses audio.tap stream while running; 0% CPU when idle/hidden)
+            (J(("type", "column"), ("height", 48), ("padding", 8),
+                ("style", J(("background", "@surface.alt"), ("border", "@border"), ("stroke", 1), ("radius", 8))),
+                ("children", new object[]
+                {
+                    J(("type", "spectrum"), ("id", "live_spectrum"), ("source", "$meter_src"),
+                        ("bands", 32), ("scale", "log"), ("height", 32),
+                        ("style", J(("accent", "@accent"))))
+                })), 48),
+
+            // 5. Primary Start/Stop Mirroring button
+            (J(("type", "accent_button"), ("id", "toggle"), ("icon", "Play"),
+                ("$bind", "toggle_btn"), ("disabled", "toggle_disabled"), ("onClick", "toggle"),
+                ("height", 40), ("style", J(("fontSize", 13.5), ("radius", 8)))), 40),
+
+            // 6. Calm 1-line live telemetry / error hint (in-place patch_state, zero layout jump!)
+            (J(("type", "text"), ("id", "status_line"), ("$bind", "status_line"), ("selected", "status_is_err"),
+                ("height", 18), ("tabular-nums", true),
+                ("style", J(
+                    ("fontSize", 12),
+                    ("color", "@text.secondary"),
+                    ("selected", J(("color", "@fail"))),
+                    ("transition", 180)))), 18)
+        };
+
+        return NativeCard(rows);
     }
 
     object ControlsCard()
     {
-        string gainText = muted ? T("muted") : $"{gainPercent}%";
-        var headerChildren = new List<object>
-        {
-            J(("type", "icon"), ("icon", "Volume"), ("width", 18), ("height", 20), ("style", J(("color", "@accent")))),
-            J(("type", "text"), ("text", T("controls.title")), ("weight", 1), ("style", J(("fontSize", 14), ("fontWeight", 600)))),
-            J(("type", "text"), ("id", "gain_label"), ("$bind", "gain_label"), ("text", gainText), ("width", 62), ("align", "right"),
-                ("tabular-nums", true), ("style", J(("fontSize", 13), ("color", muted ? "@fail" : "@text.secondary")))),
-            J(("type", "secondary_button"), ("id", "mute"), ("text", muted ? T("unmute") : T("mute")), ("onClick", "mute"),
-                ("selected", muted), ("width", 82), ("height", 28))
-        };
-        if (gainPercent != 100)
-        {
-            headerChildren.Add(J(("type", "secondary_button"), ("id", "reset_gain"), ("text", T("reset")), ("onClick", "reset_gain"),
-                ("width", 56), ("height", 28)));
-        }
-
         string[] presetLabels = [T("preset.low"), T("preset.balanced"), T("preset.stable")];
-        var items = new List<object>
+        var tabsStyle = J(("transition", 180), ("fontSize", 12));
+
+        var rows = new List<(object, int)>
         {
-            J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", headerChildren)),
-            J(("type", "volume_slider"), ("id", "gain"), ("min", 0), ("max", 200), ("step", 1),
-                ("$bind", "gain"), ("peak", "peak"), ("muted", muted), ("height", 28), ("onChange", "gain")),
-            J(("type", "row"), ("height", 30), ("gap", 8), ("align", "center"), ("children", new object[]
+            // 1. Section header + live gain readout + Mute + always-present 100% reset button (never cancels slider drag!)
+            (J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
             {
-                J(("type", "text"), ("text", T("buffer")), ("width", 74), ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
-                J(("type", "segmented"), ("id", "preset"), ("weight", 1), ("height", 30),
-                    ("$bind", "preset"), ("options", presetLabels), ("onChange", "preset"))
-            }))
+                J(("type", "section_header"), ("icon", "Headphones"), ("text", T("controls.title")),
+                    ("weight", 1), ("height", 28)),
+                J(("type", "text"), ("id", "gain_label"), ("$bind", "gain_label"), ("selected", "is_muted"),
+                    ("width", 58), ("height", 28), ("align", "right"), ("tabular-nums", true),
+                    ("style", J(
+                        ("fontSize", 13),
+                        ("fontWeight", 600),
+                        ("color", "@text.primary"),
+                        ("selected", J(("color", "@fail"))),
+                        ("transition", 150)))),
+                J(("type", "secondary_button"), ("id", "mute"), ("$bind", "mute_btn"), ("selected", "is_muted"),
+                    ("onClick", "mute"), ("width", 74), ("height", 28), ("style", J(("fontSize", 12), ("radius", 6)))),
+                J(("type", "secondary_button"), ("id", "reset_gain"), ("text", T("reset")),
+                    ("disabled", "gain_is_100"), ("onClick", "reset_gain"),
+                    ("width", 56), ("height", 28), ("style", J(("fontSize", 12), ("radius", 6))))
+            })), 28),
+
+            // 2. Native SonicRoute volume slider with smooth live peak glow
+            (J(("type", "volume_slider"), ("id", "gain"), ("min", 0), ("max", 200), ("step", 1),
+                ("$bind", "gain"), ("peak", "peak"), ("height", 30), ("onChange", "gain"),
+                ("style", J(("transition", 100)))), 30),
+
+            (J(("type", "divider"), ("height", 1)), 1),
+
+            // 3. Buffer preset tabs — native UiSegmentedSwitch with 180ms sliding pill animation!
+            (J(("type", "row"), ("height", 30), ("gap", 10), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "text"), ("text", T("buffer")), ("width", 66), ("height", 30),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "tabs"), ("id", "preset"), ("weight", 1), ("height", 30),
+                    ("$bind", "preset"), ("options", presetLabels), ("onChange", "preset"), ("style", tabsStyle))
+            })), 30)
         };
 
-        return J(
-            ("type", "card"),
-            ("height", 128),
-            ("padding", 12),
-            ("gap", 8),
-            ("style", J(("background", "#26808080"), ("border", "@border"), ("stroke", 1), ("radius", 10), ("clip", true))),
-            ("children", items));
+        return NativeCard(rows);
     }
+
+    object GuidePanel() =>
+        J(
+            ("type", "collapsible"),
+            ("id", "help_panel"),
+            ("title", T("help.title")),
+            ("icon", "Info"),
+            ("headerHeight", 38),
+            ("padding", 14),
+            ("gap", 8),
+            ("$bind", "help_open"),
+            ("onChange", "help_open"),
+            ("children", new object[]
+            {
+                J(("type", "text"), ("autoHeight", true), ("text", T("help.body")), ("wrap", true),
+                    ("style", J(("fontSize", 12), ("color", "@text.secondary")))),
+                J(("type", "divider"), ("height", 1)),
+                J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
+                {
+                    J(("type", "text"), ("text", T("privacy.note")), ("weight", 1), ("height", 28),
+                        ("style", J(("fontSize", 11.5), ("color", "@text.secondary")))),
+                    J(("type", "secondary_button"), ("id", "refresh"), ("icon", "Refresh"), ("text", T("refresh")),
+                        ("onClick", "refresh"), ("width", 116), ("height", 26), ("style", J(("fontSize", 12), ("radius", 6))))
+                }))
+            }));
 
     async Task UpdateNavBadge(bool live)
     {
@@ -605,86 +935,24 @@ internal sealed class App(Stream pipe)
         navBadgeLive = live;
         await Send(J(
             ("type", "ui.patch_nav"),
-            ("id", "endpoint"),
+            ("id", ViewId),
             ("ui", live
                 ? J(("badge", "LIVE"), ("badgeColor", "@success"))
                 : J(("badge", "")))));
     }
 
+    // Full structural mount: ONLY called on initial configure or language change!
     async Task View()
     {
-        bool active = engine != null;
-        bool waiting = request != null;
-        var (aOk, aWarn) = DeviceHealth(a);
-        var (bOk, bWarn) = DeviceHealth(b);
-        bool valid = aOk && bOk && !string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
-        string badgeText = active
-            ? (engine!.Received ? T("badge.live") : T("badge.waiting"))
-            : waiting ? T("badge.connecting")
-            : statusFailed ? T("badge.check")
-            : T("badge.idle");
-        string badgeColor = active ? "@success" : statusFailed ? "@fail" : "@text.secondary";
-
+        meterSyncDueAt = 0;
+        var state = BuildStateMap(includeMeter: true);
         var nodes = new List<object>
         {
-            J(("type", "row"), ("gap", 8), ("align", "center"), ("children", new object[]
-            {
-                J(("type", "text"), ("text", T("title")), ("weight", 1), ("wrap", true), ("style", J(("fontSize", 21), ("fontWeight", 650)))),
-                J(("type", "badge"), ("text", badgeText), ("style", J(("color", badgeColor))))
-            })),
-            EndpointCard("source", T("source"), a, T("role.src"), aWarn),
-            J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
-            {
-                J(("type", "text"), ("text", "↓"), ("width", 22), ("style", J(("fontSize", 18), ("color", active ? "@accent" : "@text.secondary")))),
-                J(("type", "text"), ("text", T("flow.hint")), ("weight", 1), ("wrap", true), ("style", J(("fontSize", 12), ("color", "@text.secondary")))),
-                J(("type", "secondary_button"), ("id", "swap"), ("text", "⇄ " + T("swap")), ("onClick", "swap"),
-                    ("width", 100), ("height", 26), ("disabled", a.Length == 0 && b.Length == 0))
-            })),
-            EndpointCard("destination", T("dest"), b, T("role.dst"), bWarn),
+            PageHeader(),
+            MainCard(),
             ControlsCard(),
-            J(("type", "accent_button"), ("id", "toggle"), ("text", (active || waiting) ? T("stop") : T("start")),
-                ("onClick", "toggle"), ("height", 36), ("disabled", !active && !waiting && (!tapSupported || !valid)))
+            GuidePanel()
         };
-
-        string statusLine = FormatStatus();
-        if (statusLine.Length > 0)
-        {
-            nodes.Add(J(("type", "text"), ("text", statusLine), ("wrap", true), ("autoHeight", true),
-                ("style", J(("color", statusFailed ? "@fail" : "@text.secondary"), ("fontSize", 12.5)))));
-        }
-
-        string telemetry = FormatTelemetry();
-        if (active)
-        {
-            nodes.Add(J(("type", "text"), ("id", "telemetry"), ("$bind", "telemetry"), ("text", telemetry),
-                ("tabular-nums", true), ("wrap", true), ("autoHeight", true),
-                ("style", J(("color", "@text.secondary"), ("fontSize", 12)))));
-        }
-
-        nodes.Add(J(("type", "row"), ("gap", 8), ("wrap", true), ("children", new object[]
-        {
-            J(("type", "secondary_button"), ("id", "refresh"), ("text", T("refresh")), ("onClick", "refresh"), ("width", 98), ("height", 30)),
-            J(("type", "secondary_button"), ("id", "help"), ("text", showHelp ? T("help.hide") : T("help.show")), ("onClick", "help"), ("width", 98), ("height", 30))
-        })));
-
-        if (showHelp)
-        {
-            nodes.Add(J(("type", "text"), ("autoHeight", true), ("text", T("help.body")), ("wrap", true),
-                ("style", J(("color", "@text.secondary"), ("fontSize", 12)))));
-        }
-
-        string gainText = muted ? T("muted") : $"{gainPercent}%";
-        double peak = active ? Math.Round(engine!.Peak, 3) : 0;
-        lastPatchedPeak = peak;
-        lastPatchedTelemetry = telemetry;
-
-        var state = J(
-            ("gain", gainPercent),
-            ("gain_label", gainText),
-            ("peak", peak),
-            ("preset", PresetLabel(preset)),
-            ("telemetry", telemetry));
 
         var ui = J(
             ("slot", "main.sidebar"),
@@ -692,24 +960,55 @@ internal sealed class App(Stream pipe)
             ("titles", J(("zh-CN", "设备跟播"), ("zh-TW", "裝置跟播"), ("en-US", "Endpoint Mirror"))),
             ("nav", J(("icon", "Speaker"))),
             ("state", state),
-            ("root", J(("type", "scroll"), ("padding", 16), ("gap", 10), ("children", nodes))));
+            ("root", J(("type", "scroll"), ("padding", 18), ("gap", 12), ("children", nodes))));
 
-        await Send(J(("type", "ui.set_view"), ("id", "endpoint"), ("ui", ui)));
-        await UpdateNavBadge(active);
+        await Send(J(("type", "ui.set_view"), ("id", ViewId), ("ui", ui)));
+        await UpdateNavBadge(engine != null);
+    }
+
+    // Animation-preserving in-place state patch: keeps all UiElements, PluginMotion transitions, and scroll intact!
+    async Task PatchStateAsync(bool syncMeter = false)
+    {
+        if (!registered) return;
+        string desiredMeter = ComputeMeterSource();
+        bool meterChanged = desiredMeter != lastSentMeterSrc;
+        bool allowMeterNow = syncMeter && meterChanged &&
+                             Environment.TickCount64 - lastInteractiveAnimAt >= AnimationGuardMs;
+        if (meterChanged && !allowMeterNow)
+            meterSyncDueAt = Math.Max(meterSyncDueAt, lastInteractiveAnimAt + AnimationGuardMs);
+        else if (!meterChanged)
+            meterSyncDueAt = 0;
+
+        var patch = BuildStateMap(includeMeter: allowMeterNow);
+        await Send(J(("type", "ui.patch_state"), ("id", ViewId), ("ui", patch)));
+        await UpdateNavBadge(engine != null);
     }
 
     async Task PatchLiveTelemetry()
     {
         if (engine is null || suspended) return;
-        double peak = Math.Round(engine.Peak, 3);
-        string telemetry = FormatTelemetry();
-        if (Math.Abs(peak - lastPatchedPeak) < 0.005 && telemetry == lastPatchedTelemetry) return;
+        double peak = muted ? 0 : Math.Round(engine.Peak, 3);
+        string statusLine = FormatLiveStatusLine();
+        string badgeText = engine.Received ? T("badge.live") : T("badge.waiting");
+        if (Math.Abs(peak - lastPatchedPeak) < 0.005 &&
+            statusLine == lastPatchedStatusLine &&
+            badgeText == lastPatchedBadge)
+        {
+            return;
+        }
         lastPatchedPeak = peak;
-        lastPatchedTelemetry = telemetry;
+        lastPatchedStatusLine = statusLine;
+        lastPatchedBadge = badgeText;
+        lastPatchedBadgeIdle = false;
         await Send(J(
             ("type", "ui.patch_state"),
-            ("id", "endpoint"),
-            ("ui", J(("peak", peak), ("telemetry", telemetry)))));
+            ("id", ViewId),
+            ("ui", J(
+                ("peak", peak),
+                ("status_line", statusLine),
+                ("status_is_err", false),
+                ("status_badge", badgeText),
+                ("badge_idle", false)))));
     }
 
     void StopLocal(string key, string detail = "", bool failed = false)
@@ -718,9 +1017,12 @@ internal sealed class App(Stream pipe)
         engine = null;
         request = null;
         activeStream = null;
+        activeTapSourceId = "";
+        pendingTapSourceId = "";
         opened = 0;
         wrongSource = false;
         opening = default;
+        presetReconnectDueAt = 0;
         e?.Dispose();
         SetStatus(key, detail, failed);
     }
@@ -732,12 +1034,17 @@ internal sealed class App(Stream pipe)
         if (subscribed) await Send(J(("type", "audio.tap"), ("id", "stop" + Guid.NewGuid().ToString("N")), ("node", Sink)));
     }
 
-    async Task BeginTap()
+    async Task BeginTap(string concreteSourceId)
     {
         request = "tap" + Guid.NewGuid().ToString("N");
+        pendingTapSourceId = concreteSourceId;
         requestAt = Environment.TickCount64;
+        opened = 0;
+        wrongSource = false;
+        opening = default;
         SetStatus("msg.waiting_tap");
-        await Send(J(("type", "audio.tap"), ("id", request), ("node", Sink), ("value", "device:" + a), ("ui", J(("background", true)))));
+        await Send(J(("type", "audio.tap"), ("id", request), ("node", Sink),
+            ("value", "device:" + concreteSourceId), ("ui", J(("background", true)))));
     }
 
     async Task TapReply(JsonElement j)
@@ -747,18 +1054,20 @@ internal sealed class App(Stream pipe)
         {
             string key = wrongSource ? "err.wrong_source" : opened > 1 ? "err.multi_stream" : "err.tap_denied";
             await StopTap(key, failed: true);
-            await View();
+            await PatchStateAsync(syncMeter: true);
             return;
         }
         try
         {
             if (string.IsNullOrEmpty(opening.Stream) || string.IsNullOrEmpty(opening.Map) || string.IsNullOrEmpty(opening.Signal))
                 throw new IOException("Incomplete audio stream metadata");
-            var candidate = new Mirror(preset, gainPercent, muted);
+            var candidate = new Mirror(preset, gainPercent, muted, () => wake.Set());
             engine = candidate;
-            candidate.Start(a, b, opening.Map, opening.Signal);
+            candidate.Start(pendingTapSourceId, b, opening.Map, opening.Signal);
             activeStream = opening.Stream;
+            activeTapSourceId = pendingTapSourceId;
             request = null;
+            pendingTapSourceId = "";
             opening = default;
             opened = 0;
             SetStatus("");
@@ -767,7 +1076,39 @@ internal sealed class App(Stream pipe)
         {
             await StopTap("msg.start_fail_prefix", Strings.FriendlyError(lang, e), failed: true);
         }
-        await View();
+        await PatchStateAsync(syncMeter: true);
+    }
+
+    async Task HandleDeviceChangeAsync()
+    {
+        if (!registered) return;
+        if (engine != null || request != null)
+        {
+            var src = ResolveSource();
+            var dst = ResolveDest();
+            if (!src.Active || !dst.Active)
+            {
+                await StopTap("err.device_lost", failed: true);
+                await PatchStateAsync(syncMeter: true);
+                return;
+            }
+            if (string.Equals(src.ConcreteId, b, StringComparison.OrdinalIgnoreCase))
+            {
+                await StopTap("err.default_loop", failed: true);
+                await PatchStateAsync(syncMeter: true);
+                return;
+            }
+            // If following System Default and default switched to a different active device, seamlessly hand off!
+            string currentSrc = engine != null ? activeTapSourceId : pendingTapSourceId;
+            if (IsSourceDefault() && !string.Equals(src.ConcreteId, currentSrc, StringComparison.OrdinalIgnoreCase))
+            {
+                await StopTap("");
+                await BeginTap(src.ConcreteId);
+                await PatchStateAsync(syncMeter: true);
+                return;
+            }
+        }
+        await PatchStateAsync();
     }
 
     async Task HandleUiEvent(JsonElement j)
@@ -783,8 +1124,7 @@ internal sealed class App(Stream pipe)
             else SetStatus("");
             if (node == "source") a = value; else b = value;
             if (!Save()) SetStatus("err.save_failed", failed: true);
-            else if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) SetStatus("err.same", failed: true);
-            await View();
+            await PatchStateAsync(syncMeter: true);
             return;
         }
 
@@ -793,37 +1133,36 @@ internal sealed class App(Stream pipe)
             if (double.TryParse(Str(j, "value"), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
             {
                 int next = Math.Clamp((int)Math.Round(parsed), 0, 200);
-                bool resetVisibilityChanged = (gainPercent == 100) != (next == 100);
+                if (next == gainPercent) return;
                 gainPercent = next;
                 engine?.SetGain(gainPercent, muted);
                 Save();
-                if (resetVisibilityChanged)
-                {
-                    await View();
-                }
-                else
-                {
-                    await Send(J(("type", "ui.patch_state"), ("id", "endpoint"),
-                        ("ui", J(("gain", gainPercent), ("gain_label", muted ? T("muted") : $"{gainPercent}%")))));
-                }
+                await Send(J(("type", "ui.patch_state"), ("id", ViewId),
+                    ("ui", J(
+                        ("gain", gainPercent),
+                        ("gain_label", muted ? T("muted") : $"{gainPercent}%"),
+                        ("gain_is_100", gainPercent == 100)))));
             }
             return;
         }
 
         if (verb == "change" && node == "preset")
         {
+            lastInteractiveAnimAt = Environment.TickCount64;
             var next = ParsePresetLabel(Str(j, "value"));
             if (next.Id == preset.Id) return;
             preset = next;
             Save();
             bool wasActive = engine != null || request != null;
-            if (wasActive && tapSupported && CoreAudio.IsActive(a) && CoreAudio.IsActive(b) &&
-                !string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
-            {
-                await StopTap("");
-                await BeginTap();
-            }
-            await View();
+            if (wasActive)
+                presetReconnectDueAt = Environment.TickCount64 + AnimationGuardMs;
+            await PatchStateAsync(syncMeter: false);
+            return;
+        }
+
+        if (verb == "change" && (node == "help_open" || node == "@collapse"))
+        {
+            helpExpanded = Str(j, "value") is "true" or "True" or "1";
             return;
         }
 
@@ -831,71 +1170,76 @@ internal sealed class App(Stream pipe)
 
         if (node == "mute")
         {
+            lastInteractiveAnimAt = Environment.TickCount64;
             muted = !muted;
             engine?.SetGain(gainPercent, muted);
             Save();
-            await View();
+            await PatchStateAsync(syncMeter: false);
             return;
         }
 
         if (node == "reset_gain")
         {
+            lastInteractiveAnimAt = Environment.TickCount64;
+            if (gainPercent == 100) return;
             gainPercent = 100;
             engine?.SetGain(gainPercent, muted);
             Save();
-            await View();
+            await PatchStateAsync(syncMeter: false);
             return;
         }
 
         if (node == "swap")
         {
-            if (a.Length == 0 && b.Length == 0) return;
+            var src = ResolveSource();
+            if (b.Length == 0 || !src.Active) return;
             bool wasRunning = engine != null || request != null;
             if (wasRunning) await StopTap("msg.changed");
             else SetStatus("");
-            (a, b) = (b, a);
+            string nextB = src.ConcreteId;
+            a = b;
+            b = nextB;
             if (!Save()) SetStatus("err.save_failed", failed: true);
-            else if (a.Length > 0 && string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) SetStatus("err.same", failed: true);
-            await View();
-            return;
-        }
-
-        if (node == "help")
-        {
-            showHelp = !showHelp;
-            await View();
+            await PatchStateAsync(syncMeter: true);
             return;
         }
 
         if (node == "refresh")
         {
-            if ((engine != null || request != null) && (!CoreAudio.IsActive(a) || !CoreAudio.IsActive(b)))
-                await StopTap("err.device_lost", failed: true);
-            await View();
+            await HandleDeviceChangeAsync();
             return;
         }
 
         if (node != "toggle") return;
+        lastInteractiveAnimAt = Environment.TickCount64;
         if (engine != null || request != null)
         {
             await StopTap("");
-            await View();
+            await PatchStateAsync(syncMeter: false);
             return;
         }
-        if (a.Length == 0 || b.Length == 0 || string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
-        {
-            SetStatus("err.same", failed: true);
-            await View();
-            return;
-        }
-        if (!tapSupported || !CoreAudio.IsActive(a) || !CoreAudio.IsActive(b))
+        var curSrc = ResolveSource();
+        var curDst = ResolveDest();
+        if (!curSrc.Active || !curDst.Active)
         {
             SetStatus("err.device_lost", failed: true);
-            await View();
+            await PatchStateAsync();
             return;
         }
-        await BeginTap();
-        await View();
+        if (string.Equals(curSrc.ConcreteId, b, StringComparison.OrdinalIgnoreCase))
+        {
+            SetStatus("err.same", failed: true);
+            await PatchStateAsync();
+            return;
+        }
+        if (!tapSupported)
+        {
+            SetStatus("err.unsupported", failed: true);
+            await PatchStateAsync();
+            return;
+        }
+        await BeginTap(curSrc.ConcreteId);
+        await PatchStateAsync(syncMeter: false);
     }
 
     static bool Has(JsonElement j, string array, string value) =>
@@ -904,32 +1248,62 @@ internal sealed class App(Stream pipe)
 
     public async Task Run(string token)
     {
+        using var pipeStop = new CancellationTokenSource();
+        var incoming = Channel.CreateBounded<string>(new BoundedChannelOptions(128)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+
+        var readerTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (!pipeStop.IsCancellationRequested)
+                {
+                    string? line = await input.ReadLineAsync(pipeStop.Token);
+                    if (line == null || line.Length > 1_048_576) break;
+                    if (line.Length > 0)
+                        await incoming.Writer.WriteAsync(line, pipeStop.Token);
+                }
+            }
+            catch { }
+            finally { incoming.Writer.TryComplete(); }
+        });
+
         try
         {
             await Send(J(("type", "hello"), ("api", 1), ("token", token)));
-            Task<string?> pending = input.ReadLineAsync();
+            Task<bool> pendingRead = incoming.Reader.WaitToReadAsync().AsTask();
             long ping = Environment.TickCount64;
-            long lastDeviceCheck = Environment.TickCount64;
-            bool registered = false;
-            bool wasReceived = false;
+            long capsCheckAt = 0;
+
+            deviceWatcher = new DeviceWatcher(() =>
+            {
+                Interlocked.Exchange(ref deviceChangeDueAt, Environment.TickCount64 + 180);
+                wake.Set();
+            });
 
             for (;;)
             {
                 long now = Environment.TickCount64;
                 int heartbeatDue = (int)Math.Max(50, 3500 - (now - ping));
-                int waitMs = request != null
-                    ? Math.Min(heartbeatDue, 250)
-                    : engine != null
-                        ? Math.Min(heartbeatDue, suspended ? 1500 : 180)
-                        : (registered && !tapSupported && statusKey == "err.checking")
-                            ? Math.Min(heartbeatDue, 500)
-                            : heartbeatDue;
+                int waitMs = heartbeatDue;
 
-                if (await Task.WhenAny(pending, Task.Delay(waitMs)) == pending)
+                long devDue = Interlocked.Read(ref deviceChangeDueAt);
+                if (devDue > 0) waitMs = Math.Min(waitMs, (int)Math.Max(10, devDue - now));
+                if (request != null) waitMs = Math.Min(waitMs, 250);
+                if (meterSyncDueAt > 0) waitMs = Math.Min(waitMs, (int)Math.Max(20, meterSyncDueAt - now));
+                if (presetReconnectDueAt > 0) waitMs = Math.Min(waitMs, (int)Math.Max(20, presetReconnectDueAt - now));
+                if (engine != null && !suspended) waitMs = Math.Min(waitMs, 180);
+
+                wake.Reset();
+                var completed = await Task.WhenAny(pendingRead, wake.WaitTask, Task.Delay(waitMs));
+                if (completed == pendingRead)
                 {
-                    var line = await pending;
-                    if (line == null || line.Length > 1_048_576) break;
-                    if (line.Length > 0)
+                    if (!await pendingRead) break;
+                    while (incoming.Reader.TryRead(out string? line))
                     {
                         using var doc = JsonDocument.Parse(line);
                         var j = doc.RootElement;
@@ -942,7 +1316,7 @@ internal sealed class App(Stream pipe)
                                     lang = nextLang;
                                     dir = Str(j, "data");
                                     Load();
-                                    requestAt = Environment.TickCount64;
+                                    capsCheckAt = Environment.TickCount64;
                                     await Send(J(("type", "register"), ("verb", "host.describe"), ("nodes", new[] { Sink })));
                                     registered = true;
                                     SetStatus("err.checking");
@@ -954,8 +1328,10 @@ internal sealed class App(Stream pipe)
                                     await View();
                                 }
                                 break;
+
                             case "shutdown":
                                 return;
+
                             case "host.capabilities" when registered:
                                 tapSupported = j.TryGetProperty("capabilities", out var caps) &&
                                     Has(caps, "features", "audio.tap") &&
@@ -967,15 +1343,18 @@ internal sealed class App(Stream pipe)
                                     if (tapSupported) SetStatus("");
                                     else SetStatus("err.unsupported", failed: true);
                                 }
-                                await View();
+                                await PatchStateAsync();
                                 break;
-                            case "ui.suspend" when registered && Str(j, "id") == "endpoint":
+
+                            case "ui.suspend" when registered && Str(j, "id") == ViewId:
                                 suspended = true;
                                 break;
-                            case "ui.resume" when registered && Str(j, "id") == "endpoint":
+
+                            case "ui.resume" when registered && Str(j, "id") == ViewId:
                                 suspended = false;
                                 if (engine != null) await PatchLiveTelemetry();
                                 break;
+
                             case "open" when registered && Str(j, "node") == Sink:
                                 if (request != null)
                                 {
@@ -984,28 +1363,31 @@ internal sealed class App(Stream pipe)
                                     {
                                         wrongSource |= metadata.ValueKind != JsonValueKind.Object ||
                                             Str(metadata, "kind") != "device" ||
-                                            !string.Equals(Str(metadata, "source"), "device:" + a, StringComparison.OrdinalIgnoreCase);
+                                            !string.Equals(Str(metadata, "source"), "device:" + pendingTapSourceId, StringComparison.OrdinalIgnoreCase);
                                     }
                                     opening = (Str(j, "stream"), Str(j, "map"), Str(j, "signal"));
                                 }
                                 break;
+
                             case "close" when registered:
                                 var closed = Str(j, "stream");
                                 if (closed.Length != 0 && (closed == activeStream || request != null && opened != 0 && closed == opening.Stream))
                                 {
                                     await StopTap("err.host_closed", failed: true);
-                                    await View();
+                                    await PatchStateAsync(syncMeter: true);
                                 }
                                 break;
+
                             case "reply" or "ui.error" when registered:
                                 await TapReply(j);
                                 break;
-                            case "ui.event" when registered && Str(j, "id") == "endpoint":
+
+                            case "ui.event" when registered && Str(j, "id") == ViewId:
                                 await HandleUiEvent(j);
                                 break;
                         }
                     }
-                    pending = input.ReadLineAsync();
+                    pendingRead = incoming.Reader.WaitToReadAsync().AsTask();
                 }
 
                 now = Environment.TickCount64;
@@ -1014,52 +1396,68 @@ internal sealed class App(Stream pipe)
                     await Send(J(("type", "heartbeat")));
                     ping = now;
                 }
-                if (registered && !tapSupported && statusKey == "err.checking" && now - requestAt > 4000)
+                if (registered && !tapSupported && capsCheckAt > 0 && now - capsCheckAt > 4000)
                 {
+                    capsCheckAt = 0;
                     SetStatus("err.unsupported", failed: true);
-                    await View();
+                    await PatchStateAsync();
                 }
                 if (request != null && now - requestAt > 5000)
                 {
                     await StopTap("err.timeout", failed: true);
-                    await View();
+                    await PatchStateAsync(syncMeter: true);
                 }
+
+                long dueDev = Interlocked.Read(ref deviceChangeDueAt);
+                if (dueDev > 0 && now >= dueDev)
+                {
+                    Interlocked.Exchange(ref deviceChangeDueAt, 0);
+                    await HandleDeviceChangeAsync();
+                }
+
+                if (presetReconnectDueAt > 0 && now >= presetReconnectDueAt)
+                {
+                    presetReconnectDueAt = 0;
+                    if (engine != null || request != null)
+                    {
+                        var curSrc = ResolveSource();
+                        var curDst = ResolveDest();
+                        if (tapSupported && curSrc.Active && curDst.Active &&
+                            !string.Equals(curSrc.ConcreteId, b, StringComparison.OrdinalIgnoreCase))
+                        {
+                            await StopTap("");
+                            await BeginTap(curSrc.ConcreteId);
+                            await PatchStateAsync(syncMeter: true);
+                        }
+                    }
+                }
+
+                if (meterSyncDueAt > 0 && now >= meterSyncDueAt)
+                {
+                    meterSyncDueAt = 0;
+                    await PatchStateAsync(syncMeter: true);
+                }
+
                 if (engine != null)
                 {
-                    try
+                    if (engine.Fault is { } fault)
                     {
-                        if (engine.Fault is { } fault) throw fault;
-                        if (now - lastDeviceCheck >= 2000)
-                        {
-                            engine.CheckDevices();
-                            lastDeviceCheck = now;
-                        }
-                        if (engine.Received && !wasReceived)
-                        {
-                            wasReceived = true;
-                            await View();
-                        }
-                        else if (!suspended)
-                        {
-                            await PatchLiveTelemetry();
-                        }
+                        await StopTap("msg.stop_prefix", Strings.FriendlyError(lang, fault), failed: true);
+                        await PatchStateAsync(syncMeter: true);
                     }
-                    catch (Exception e)
+                    else if (!suspended)
                     {
-                        wasReceived = false;
-                        await StopTap("msg.stop_prefix", Strings.FriendlyError(lang, e), failed: true);
-                        await View();
+                        await PatchLiveTelemetry();
                     }
-                }
-                else
-                {
-                    wasReceived = false;
                 }
             }
         }
         finally
         {
+            pipeStop.Cancel();
+            deviceWatcher?.Dispose();
             StopLocal("");
+            try { await readerTask.WaitAsync(TimeSpan.FromMilliseconds(150)); } catch { }
         }
     }
 }
@@ -1073,6 +1471,8 @@ internal static class Program
         if (string.IsNullOrEmpty(pipe) || string.IsNullOrEmpty(token)) return 2;
         try
         {
+            // Keep COM MTA initialized for the entire process lifetime so CoreAudio IMMNotificationClient stays valid.
+            using var mta = new CoreAudio.Apartment();
             using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
             await client.ConnectAsync(3000);
             await new App(client).Run(token);

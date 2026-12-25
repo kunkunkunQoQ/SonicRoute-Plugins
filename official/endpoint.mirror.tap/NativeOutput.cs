@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -245,7 +246,10 @@ internal static unsafe class CoreAudio
     internal static readonly Guid ClientId = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
     internal static readonly Guid RenderId = new("F294ACFC-3146-4483-A7BF-ADDCA7C260E2");
     static readonly Guid FriendlyNameKey = new("A45C254E-DF1C-4EFD-8020-67D146A850E0");
+    internal static readonly Guid IUnknownId = new("00000000-0000-0000-C000-000000000046");
+    internal static readonly Guid NotificationClientId = new("7991EEC9-7E89-4D85-8390-6C703CEC60C0");
 
+    internal const string SystemDefaultRenderId = "@@SYSTEM_DEFAULT@@";
     internal const int AudclntDeviceInvalidated = unchecked((int)0x88890004);
     internal const int AudclntDeviceInUse = unchecked((int)0x8889000A);
 
@@ -255,7 +259,7 @@ internal static unsafe class CoreAudio
     [DllImport("ole32.dll")] static extern void CoTaskMemFree(nint p);
     [DllImport("ole32.dll")] static extern int PropVariantClear(PropVariant* p);
 
-    [StructLayout(LayoutKind.Sequential)] struct PropertyKey { internal Guid Id; internal uint Pid; }
+    [StructLayout(LayoutKind.Sequential)] internal struct PropertyKey { internal Guid Id; internal uint Pid; }
     [StructLayout(LayoutKind.Explicit, Size = 24)] struct PropVariant
     {
         [FieldOffset(0)] internal ushort Type;
@@ -267,7 +271,7 @@ internal static unsafe class CoreAudio
         readonly bool uninitialize;
         public Apartment()
         {
-            int hr = CoInitializeEx(0, 0);
+            int hr = CoInitializeEx(0, 0); // COINIT_MULTITHREADED
             if (hr != unchecked((int)0x80010106)) Check(hr, "CoInitializeEx");
             uninitialize = hr >= 0;
         }
@@ -320,18 +324,6 @@ internal static unsafe class CoreAudio
         return state == 1;
     }
 
-    internal static bool IsActive(string id)
-    {
-        try
-        {
-            using var com = new Apartment();
-            nint e = Enumerator(), p = 0;
-            try { p = GetDevice(e, id); return Active(p) && IsRender(p); }
-            finally { Release(p); Release(e); }
-        }
-        catch { return false; }
-    }
-
     static string Id(nint p)
     {
         nint name = 0;
@@ -354,34 +346,202 @@ internal static unsafe class CoreAudio
         finally { _ = PropVariantClear(&v); Release(store); }
     }
 
-    internal static (bool Active, string Name) Describe(string id)
+    internal static bool IsActive(string id)
     {
-        using var com = new Apartment();
-        nint e = Enumerator(), p = 0;
-        try { p = GetDevice(e, id); return (Active(p) && IsRender(p), Name(p)); }
-        finally { Release(p); Release(e); }
-    }
-
-    internal static List<(string Id, string Name)> Enumerate()
-    {
-        using var com = new Apartment();
-        nint e = Enumerator(), list = 0;
+        if (string.IsNullOrWhiteSpace(id)) return false;
         try
         {
-            Check(((delegate* unmanaged[Stdcall]<nint, int, uint, nint*, int>)Method(e, 3))(e, 0, 1, &list), "EnumAudioEndpoints");
-            uint count = 0;
-            Check(((delegate* unmanaged[Stdcall]<nint, uint*, int>)Method(list, 3))(list, &count), "GetCount");
-            var result = new List<(string, string)>();
-            for (uint i = 0; i < count && result.Count < 63; i++)
-            {
-                nint p = 0;
-                Check(((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Method(list, 4))(list, i, &p), "Item");
-                try { result.Add((Id(p), Name(p))); }
-                finally { Release(p); }
-            }
-            return result;
+            using var com = new Apartment();
+            nint e = Enumerator(), p = 0;
+            try { p = GetDevice(e, id); return Active(p) && IsRender(p); }
+            finally { Release(p); Release(e); }
         }
-        finally { Release(list); Release(e); }
+        catch { return false; }
+    }
+
+    internal static (bool Active, string Name) Describe(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return (false, "");
+        try
+        {
+            using var com = new Apartment();
+            nint e = Enumerator(), p = 0;
+            try { p = GetDevice(e, id); return (Active(p) && IsRender(p), Name(p)); }
+            finally { Release(p); Release(e); }
+        }
+        catch { return (false, ""); }
+    }
+
+    // Resolves Windows default playback endpoint (Multimedia first, Console fallback).
+    internal static (string Id, string Name)? GetDefaultRender()
+    {
+        try
+        {
+            using var com = new Apartment();
+            nint e = Enumerator(), p = 0;
+            try
+            {
+                int hr = ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Method(e, 4))(e, 0, 1, &p);
+                if (hr < 0 || p == 0)
+                {
+                    p = 0;
+                    hr = ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Method(e, 4))(e, 0, 0, &p);
+                }
+                if (hr < 0 || p == 0 || !Active(p)) return null;
+                return (Id(p), Name(p));
+            }
+            finally { Release(p); Release(e); }
+        }
+        catch { return null; }
+    }
+}
+
+// Event-driven CoreAudio IMMNotificationClient using a Native-AOT-safe static COM vtable.
+// Eliminates periodic COM polling timers: zero idle CPU wakeups, instant hot-plug & default-device notifications.
+internal sealed unsafe class DeviceWatcher : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct ComObject
+    {
+        internal nint* Vtbl;
+        internal int RefCount;
+        internal nint StateHandle;
+    }
+
+    static readonly nint* SharedVtbl = BuildVtbl();
+    readonly Action onChange;
+    nint enumerator;
+    ComObject* client;
+    GCHandle handle;
+    bool registered;
+    bool disposed;
+
+    internal DeviceWatcher(Action onDeviceChanged)
+    {
+        onChange = onDeviceChanged;
+        try
+        {
+            // Process MTA is kept alive in Program.Main for the watcher's entire lifetime.
+            enumerator = CoreAudio.Enumerator();
+            handle = GCHandle.Alloc(this);
+            client = (ComObject*)NativeMemory.AllocZeroed((nuint)sizeof(ComObject));
+            client->Vtbl = SharedVtbl;
+            client->RefCount = 1;
+            client->StateHandle = GCHandle.ToIntPtr(handle);
+            int hr = ((delegate* unmanaged[Stdcall]<nint, nint, int>)CoreAudio.Method(enumerator, 6))(enumerator, (nint)client);
+            if (hr >= 0) registered = true;
+            else CleanupFailed();
+        }
+        catch
+        {
+            CleanupFailed();
+        }
+    }
+
+    void CleanupFailed()
+    {
+        if (enumerator != 0) { CoreAudio.Release(enumerator); enumerator = 0; }
+        if (client != null) { NativeMemory.Free(client); client = null; }
+        if (handle.IsAllocated) handle.Free();
+    }
+
+    static nint* BuildVtbl()
+    {
+        nint* v = (nint*)NativeMemory.Alloc((nuint)(8 * sizeof(nint)));
+        v[0] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, Guid*, nint*, int>)&QueryInterface;
+        v[1] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, uint>)&AddRef;
+        v[2] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, uint>)&Release;
+        v[3] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, char*, uint, int>)&OnDeviceStateChanged;
+        v[4] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, char*, int>)&OnDeviceAdded;
+        v[5] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, char*, int>)&OnDeviceRemoved;
+        v[6] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, int, int, char*, int>)&OnDefaultDeviceChanged;
+        v[7] = (nint)(delegate* unmanaged[Stdcall]<ComObject*, char*, CoreAudio.PropertyKey, int>)&OnPropertyValueChanged;
+        return v;
+    }
+
+    static void Notify(ComObject* self)
+    {
+        nint ptr = Volatile.Read(ref self->StateHandle);
+        if (ptr == 0) return;
+        try
+        {
+            if (GCHandle.FromIntPtr(ptr).Target is DeviceWatcher w && !w.disposed)
+                w.onChange();
+        }
+        catch { }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int QueryInterface(ComObject* self, Guid* riid, nint* ppv)
+    {
+        if (ppv == null) return unchecked((int)0x80004003);
+        if (*riid == CoreAudio.IUnknownId || *riid == CoreAudio.NotificationClientId)
+        {
+            *ppv = (nint)self;
+            Interlocked.Increment(ref self->RefCount);
+            return 0;
+        }
+        *ppv = 0;
+        return unchecked((int)0x80004002);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static uint AddRef(ComObject* self) => (uint)Interlocked.Increment(ref self->RefCount);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static uint Release(ComObject* self)
+    {
+        int next = Interlocked.Decrement(ref self->RefCount);
+        if (next == 0) NativeMemory.Free(self);
+        return (uint)Math.Max(0, next);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int OnDeviceStateChanged(ComObject* self, char* deviceId, uint newState) { Notify(self); return 0; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int OnDeviceAdded(ComObject* self, char* deviceId) { Notify(self); return 0; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int OnDeviceRemoved(ComObject* self, char* deviceId) { Notify(self); return 0; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int OnDefaultDeviceChanged(ComObject* self, int flow, int role, char* defaultDeviceId)
+    {
+        if (flow == 0 /* eRender */) Notify(self);
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static int OnPropertyValueChanged(ComObject* self, char* deviceId, CoreAudio.PropertyKey key) => 0;
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        try
+        {
+            if (registered && enumerator != 0 && client != null)
+            {
+                _ = ((delegate* unmanaged[Stdcall]<nint, nint, int>)CoreAudio.Method(enumerator, 7))(enumerator, (nint)client);
+                registered = false;
+            }
+            if (enumerator != 0)
+            {
+                CoreAudio.Release(enumerator);
+                enumerator = 0;
+            }
+        }
+        catch { }
+
+        if (client != null)
+        {
+            Volatile.Write(ref client->StateHandle, 0);
+            int remaining = Interlocked.Decrement(ref client->RefCount);
+            if (remaining == 0) NativeMemory.Free(client);
+            client = null;
+        }
+        if (handle.IsAllocated) handle.Free();
     }
 }
 

@@ -40,15 +40,15 @@
       "version": "1.2.3",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin",
-      "sha256": "3c94956c30da3405cfc64ab31da485514616bd900548981454bf424e2920fe22",
-      "notes": "Windows x64 zero-dependency Native AOT (992 KiB): internal hidden tap sink, native device_picker, trilingual UI (zh-CN/zh-TW/en-US), 0-200% smooth gain & mute, swap button, 3 buffer presets, live peak & extended ring telemetry, and sidebar LIVE badge. Isolated Windows fixture verified named pipe, language switch, real WASAPI render, shared-ring PCM, telemetry, and <500 ms exit (no physical listening/latency benchmark)."
+      "sha256": "a2782315d26899bc4c87a761e826414dbeb7aab575942898ced7a303ffa7bc8f",
+      "notes": "Windows x64 zero-dependency Native AOT (1.00 MiB): SonicRoute-native UI & smooth animations (60+ FPS live 32-band spectrum sharing host audio.tap, 180ms sliding tabs, native section_header & collapsible, zero ui.set_view rebuilds across all controls so slider drag and pill transitions never interrupt), system-default playback source out of the box with event-driven CoreAudio DeviceWatcher hot-plug/auto-handoff and echo-loop guard, background pipe reader preventing 0-buffer deadlocks, 0-200% smooth gain & mute, swap, 3 latency presets, and LIVE sidebar badge. Isolated Windows fixture verified 23 assertions including real WASAPI render, 4,800-frame PCM drain, and 3 ms clean exit."
     },
     {
       "version": "1.2.3",
       "arch": "arm64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin",
-      "sha256": "25cce58d88b4126a79134e8f646add623a7b063d7e6378b054d551a472c695e2",
-      "notes": "Windows ARM64 zero-dependency Native AOT (950 KiB): matches x64 v1.2.3 features. Verified via Native AOT cross-build, ARM64 PE header check, and manifest/package validation (not hardware-tested on an ARM64 device)."
+      "sha256": "062d190eef35b556e1ca63594500701f179e68164a98d28fcedf795ed562a86b",
+      "notes": "Windows ARM64 zero-dependency Native AOT (982 KiB): matches x64 v1.2.3 SonicRoute-native animated UI and reliability fixes. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
     }
   ]
 }

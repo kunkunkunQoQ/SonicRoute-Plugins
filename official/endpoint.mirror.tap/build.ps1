@@ -17,6 +17,49 @@ if (!$DotnetPath) {
     $DotnetPath = if (Test-Path -LiteralPath $userSdk -PathType Leaf) { $userSdk } else { (Get-Command dotnet).Source }
 }
 
+if (!$ToolCache) {
+    $envCache = $env:SONICROUTE_NATIVE_TOOLCACHE
+    $workspaceCache = [IO.Path]::GetFullPath((Join-Path $repoRoot '../outputs/cache/toolchain'))
+    if ($envCache -and (Test-Path -LiteralPath $envCache -PathType Container)) { $ToolCache = $envCache }
+    elseif (Test-Path -LiteralPath $workspaceCache -PathType Container) { $ToolCache = $workspaceCache }
+}
+
+function Set-NativeToolchain([string]$TargetArch, [string]$CacheDir) {
+    $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $vsRoot = & $vswhere -latest -all -products '*' -property installationPath
+    $sdkRoot = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits/10'
+    $toolsets = Get-ChildItem "$vsRoot/VC/Tools/MSVC" -Directory | Sort-Object { [version]$_.Name } -Descending
+    $msvc = $toolsets | Where-Object {
+        (Test-Path "$($_.FullName)/bin/Hostx64/$TargetArch/link.exe") -and (Test-Path "$($_.FullName)/lib/$TargetArch/libcmt.lib")
+    } | Select-Object -First 1
+    if (!$msvc) { $msvc = $toolsets | Select-Object -First 1 }
+    $kit = Get-ChildItem "$sdkRoot/Lib" -Directory | Where-Object {
+        $_.Name -match '^\d+\.' -and (Test-Path "$($_.FullName)/um/$TargetArch/kernel32.lib")
+    } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    $compilerBin = Join-Path $msvc.FullName "bin/Hostx64/$TargetArch"
+    $runtimeLib = Join-Path $msvc.FullName "lib/$TargetArch"
+    $supportLib = $null
+    if ($TargetArch -eq 'arm64' -and (!(Test-Path "$compilerBin/link.exe") -or !(Test-Path "$runtimeLib/libcmt.lib"))) {
+        if (!$CacheDir -or !(Test-Path -LiteralPath $CacheDir -PathType Container)) {
+            throw 'Install Visual Studio MSVC ARM64 tools or supply -ToolCache.'
+        }
+        $link = Get-ChildItem $CacheDir -Filter link.exe -Recurse -File | Where-Object { $_.Directory.Name -eq 'arm64' -and $_.FullName -match ([regex]::Escape($msvc.Name)) } | Select-Object -First 1
+        $crt = Get-ChildItem $CacheDir -Filter libcmt.lib -Recurse -File | Where-Object { $_.Directory.Name -eq 'arm64' -and $_.FullName -match ([regex]::Escape($msvc.Name)) } | Select-Object -First 1
+        $oldnames = Get-ChildItem $CacheDir -Filter oldnames.lib -Recurse -File | Where-Object { $_.Directory.Name -eq 'arm64' -and $_.FullName -match ([regex]::Escape($msvc.Name)) } | Select-Object -First 1
+        if (!$link -or !$crt -or !$oldnames) { throw "Missing ARM64 MSVC files for $($msvc.Name) in $CacheDir." }
+        $compilerBin = $link.DirectoryName
+        $runtimeLib = $crt.DirectoryName
+        $supportLib = $oldnames.DirectoryName
+    }
+    if (!$kit -or !(Test-Path "$compilerBin/link.exe") -or !(Test-Path "$runtimeLib/libcmt.lib")) {
+        throw "Missing MSVC/Windows SDK tools for $TargetArch."
+    }
+    $env:PATH = "$compilerBin;$($msvc.FullName)/bin/Hostx64/x64;$sdkRoot/bin/$($kit.Name)/x64;$env:PATH"
+    $env:LIB = "$runtimeLib;$($kit.FullName)/um/$TargetArch;$($kit.FullName)/ucrt/$TargetArch"
+    if ($supportLib) { $env:LIB += ";$supportLib" }
+    $env:IlcUseEnvironmentalTools = 'true'
+}
+
 $manifestBase = Get-Content -LiteralPath (Join-Path $pluginDir 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $version = $manifestBase.version
 $arches = if ($Arch -eq 'all') { @('x64', 'arm64') } else { @($Arch) }
@@ -41,10 +84,16 @@ foreach ($a in $arches) {
     if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
     $null = New-Item -ItemType Directory -Path $buildDir, $stageDir -Force
 
-    Write-Host "Publishing EndpointMirror $version (win-$a, Native AOT)..."
-    & $DotnetPath publish (Join-Path $pluginDir 'Mirror.csproj') -c Release -r "win-$a" `
-        "-p:ArtifactsPath=$(Join-Path $outRoot "obj-$a")" -o $buildDir --nologo
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for win-$a" }
+    $prevPath, $prevLib, $prevIlc = $env:PATH, $env:LIB, $env:IlcUseEnvironmentalTools
+    try {
+        Set-NativeToolchain -TargetArch $a -CacheDir $ToolCache
+        Write-Host "Publishing EndpointMirror $version (win-$a, Native AOT)..."
+        & $DotnetPath publish (Join-Path $pluginDir 'Mirror.csproj') -c Release -r "win-$a" `
+            "-p:ArtifactsPath=$(Join-Path $outRoot "obj-$a")" -p:IlcUseEnvironmentalTools=true -o $buildDir --nologo
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for win-$a" }
+    } finally {
+        $env:PATH, $env:LIB, $env:IlcUseEnvironmentalTools = $prevPath, $prevLib, $prevIlc
+    }
 
     $exe = Join-Path $buildDir 'EndpointMirror.exe'
     Assert-PeMachine $exe $a
