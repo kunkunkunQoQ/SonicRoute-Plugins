@@ -8,10 +8,10 @@
     "zh-TW": "裝置跟播",
     "en-US": "Endpoint Mirror"
   },
-  "summary": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64).",
+  "summary": "Mirror audio from one playback device to one or more headsets/speakers simultaneously via host endpoint loopback and WASAPI shared output with independent per-device volume, mute, live spectrum, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64).",
   "summaries": {
-    "zh-CN": "选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，支持独立音量、静音、设备交换与缓冲档位，不改默认设备或应用路由（适用于 SonicRoute 2.20+，Windows x64 / ARM64）。",
-    "en-US": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64)."
+    "zh-CN": "把一台播放设备的声音通过宿主端点环回与 WASAPI 共享模式实时同步给一台或多台耳机/音箱，支持每台独立音量、静音、实时频谱、热增删设备与缓冲档位，不改默认设备或应用路由（适用于 SonicRoute 2.20+，Windows x64 / ARM64）。",
+    "en-US": "Mirror audio from one playback device to one or more headsets/speakers simultaneously via host endpoint loopback and WASAPI shared output with independent per-device volume, mute, live spectrum, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64)."
   },
   "author": "kunkunkunQoQ",
   "repo": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins",
@@ -40,15 +40,15 @@
       "version": "1.2.3",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin",
-      "sha256": "a2782315d26899bc4c87a761e826414dbeb7aab575942898ced7a303ffa7bc8f",
-      "notes": "Windows x64 zero-dependency Native AOT (1.00 MiB): SonicRoute-native UI & smooth animations (60+ FPS live 32-band spectrum sharing host audio.tap, 180ms sliding tabs, native section_header & collapsible, zero ui.set_view rebuilds across all controls so slider drag and pill transitions never interrupt), system-default playback source out of the box with event-driven CoreAudio DeviceWatcher hot-plug/auto-handoff and echo-loop guard, background pipe reader preventing 0-buffer deadlocks, 0-200% smooth gain & mute, swap, 3 latency presets, and LIVE sidebar badge. Isolated Windows fixture verified 23 assertions including real WASAPI render, 4,800-frame PCM drain, and 3 ms clean exit."
+      "sha256": "53759636dfd0f7789a4a114a53d51901e221b6134f255f0c474923d475d60dd9",
+      "notes": "Windows x64 zero-dependency Native AOT (1.05 MiB): multi-device simultaneous mirroring (up to 6 outputs, single loopback capture fanning out to independent per-device FloatRing + WASAPI render threads with live hot-add/hot-remove and per-device fault isolation), SonicRoute-native 2-card UI with always-visible bottom guide, 60+ FPS live 32-band spectrum, 180ms sliding tabs, per-device 0-200% volume slider/peak/mute/100% reset, system-default source with event-driven CoreAudio DeviceWatcher and echo-loop guard, and LIVE sidebar badge. Isolated Windows fixture verified 27 assertions including 2 simultaneous real WASAPI outputs, live hot-removal, zero unexpected ui.set_view rebuilds, and 2 ms clean exit."
     },
     {
       "version": "1.2.3",
       "arch": "arm64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin",
-      "sha256": "062d190eef35b556e1ca63594500701f179e68164a98d28fcedf795ed562a86b",
-      "notes": "Windows ARM64 zero-dependency Native AOT (982 KiB): matches x64 v1.2.3 SonicRoute-native animated UI and reliability fixes. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
+      "sha256": "640297423e4bd102172d337899d26c28c309ba7cc7d522a893d6549c7da3e4a9",
+      "notes": "Windows ARM64 zero-dependency Native AOT (1.00 MiB): matches x64 v1.2.3 multi-device simultaneous mirroring, always-visible guide, and SonicRoute-native animated UI. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
     }
   ]
 }

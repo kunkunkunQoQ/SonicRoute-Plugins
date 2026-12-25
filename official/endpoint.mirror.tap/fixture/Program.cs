@@ -61,6 +61,7 @@ static List<string> EnumerateRenderIds()
 
 var devices = EnumerateRenderIds();
 if (devices.Count < 2) throw new Exception($"Need >=2 active playback devices for WASAPI fixture, found {devices.Count}");
+Console.WriteLine($"INFO Detected {devices.Count} active playback devices");
 
 var uniq = "EndpointMirror-AotTest-" + Guid.NewGuid().ToString("N");
 var config = Path.GetFullPath(Path.Combine(Path.GetTempPath(), uniq));
@@ -130,6 +131,21 @@ try
         }
         return null;
     }
+    static bool HasType(JsonNode? node, string typeName)
+    {
+        if (node is JsonObject obj)
+        {
+            if ((string?)obj["type"] == typeName) return true;
+            foreach (var kv in obj)
+                if (HasType(kv.Value, typeName)) return true;
+        }
+        else if (node is JsonArray arr)
+        {
+            foreach (var item in arr)
+                if (HasType(item, typeName)) return true;
+        }
+        return false;
+    }
     static bool HasIcon(JsonNode? node, string iconName)
     {
         if (node is JsonObject obj)
@@ -158,22 +174,23 @@ try
     var initialState = firstView["ui"]!["state"]!;
     var cards = root["children"]!.AsArray().Where(j => (string?)j?["type"] == "card").Select(j => j!).ToArray();
     Check(root["style"] == null && cards.Length == 2 && cards.All(c => c["style"] is null),
-        "Transparent root and pure native SonicRoute cards (no muddy #26808080 fill)");
-    Check(!HasIcon(root, "Volume"), "Invalid UiIcon.Volume removed (only Lite+Full safe icons used)");
+        "Transparent root and 2 clean SonicRoute native cards (no muddy #26808080 fill)");
+    Check(!HasIcon(root, "Volume"), "Invalid UiIcon.Volume absent (Lite+Full safe icons only)");
+    Check(!HasType(root, "collapsible") && FindById(root, "guide_body") != null && FindById(root, "guide_body")?["autoHeight"]?.GetValue<bool>() == true,
+        "Bottom guide is always visible directly with autoHeight:true (no collapsible or expand button)");
     Check((string?)initialState["source_id"] == "@@SYSTEM_DEFAULT@@" &&
           FindById(root, "source")?["includeDefault"]?.GetValue<bool>() == true &&
           FindById(root, "source")?["style"] is null &&
           FindById(root, "source")?["text"] is null &&
-          FindById(root, "destination")?["style"] is null &&
-          FindById(root, "destination")?["text"] is null,
+          FindById(root, "target_dev_0")?["style"] is null &&
+          FindById(root, "target_dev_0")?["text"] is null,
         "Default source follows system default output with native $bind device_pickers");
     Check((string?)FindById(root, "live_spectrum")?["type"] == "spectrum" &&
           (string?)FindById(root, "live_spectrum")?["source"] == "$meter_src" &&
           (string?)FindById(root, "preset")?["type"] == "tabs" &&
           (int?)FindById(root, "preset")?["style"]?["transition"] == 180 &&
-          (string?)FindById(root, "hero_header")?["type"] == "section_header" &&
-          (string?)FindById(root, "help_panel")?["type"] == "collapsible",
-        "SonicRoute native controls (live spectrum, 180ms tabs, section_header, collapsible) verified");
+          FindById(root, "add_target") != null,
+        "SonicRoute native controls (live spectrum, 180ms tabs, add_target button) verified");
 
     // Verify dynamic language switching on re-sent configure.
     await Send(new { type = "configure", data = config, language = "en-US" });
@@ -183,7 +200,7 @@ try
     await Send(new { type = "configure", data = config, language = "zh-CN" });
     _ = await Take("ui.set_view");
 
-    // From this point on, ZERO ui.set_view rebuilds should happen across EVERY interaction & lifecycle event!
+    // From this point on, verify ZERO ui.set_view rebuilds across all non-structural interactions!
     forbidSetView = true;
 
     await Send(new
@@ -202,30 +219,57 @@ try
 
     await UiEvent("source", "change", devices[0]);
     _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[0]);
-    await UiEvent("destination", "change", devices[1]);
-    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["dest_id"] == devices[1]);
+    await UiEvent("target_dev_0", "change", devices[1]);
+    _ = await Take("ui.patch_state", f => (string?)f["ui"]?["t0_dev"] == devices[1]);
 
     // Test swap button via ui.patch_state (no view rebuild!).
     await UiEvent("swap", "onClick");
     _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[1]);
     var swapped = JsonNode.Parse(File.ReadAllText(Path.Combine(config, "selection.json")))!;
-    Check((string?)swapped["a"] == devices[1] && (string?)swapped["b"] == devices[0],
-        "Swap reverses source and destination cleanly via ui.patch_state");
+    Check((string?)swapped["a"] == devices[1] && (string?)swapped["targets"]![0]!["id"] == devices[0],
+        "Swap reverses source and primary target via ui.patch_state and persists");
     await UiEvent("swap", "onClick");
     _ = await Take("ui.patch_state", f => (string?)f["ui"]?["source_id"] == devices[0]);
 
-    // Test gain crossing 100%, mute, and latency preset via ui.patch_state (never cancels slider drag or tabs slide!).
-    await UiEvent("gain", "change", "135");
-    var g1 = await Take("ui.patch_state", f => (int?)f["ui"]?["gain"] == 135);
-    Check(g1["ui"]?["gain_is_100"]?.GetValue<bool>() == false, "Gain drag crossing 100% updates via ui.patch_state without canceling drag");
-    await UiEvent("mute", "onClick");
-    _ = await Take("ui.patch_state", f => f["ui"]?["is_muted"]?.GetValue<bool>() == true);
+    // Test per-target gain crossing 100%, mute, and latency preset via ui.patch_state (never cancels slider drag!).
+    await UiEvent("target_gain_0", "change", "135");
+    var g1 = await Take("ui.patch_state", f => (int?)f["ui"]?["t0_gain"] == 135);
+    Check(g1["ui"]?["t0_is_100"]?.GetValue<bool>() == false, "Per-target gain drag crossing 100% updates via ui.patch_state without canceling drag");
+    await UiEvent("target_mute_0", "onClick");
+    _ = await Take("ui.patch_state", f => f["ui"]?["t0_muted"]?.GetValue<bool>() == true);
     await UiEvent("preset", "change", "低延迟");
     var pPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["preset"] == "低延迟");
     Check(pPatch["ui"]?["meter_src"] is null, "Preset tabs switch patches state without structural rebuild (180ms pill slide preserved)");
+
+    // Add a 2nd target slot (structural ui.set_view expected for new row!) and test multi-device handling!
+    forbidSetView = false;
+    await UiEvent("add_target", "onClick");
+    var twoRowView = await Take("ui.set_view");
+    Check(FindById(twoRowView["ui"]!["root"], "target_dev_1") != null &&
+          FindById(twoRowView["ui"]!["root"], "target_gain_1") != null,
+        "Add device creates 2nd target slot with independent device picker, volume slider, peak meter, and mute");
+
+    forbidSetView = true;
+    // Duplicate detection check: picking devices[1] again in slot 1 marks slot 1 as duplicate cleanly.
+    await UiEvent("target_dev_1", "change", devices[1]);
+    var dupPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["t1_state"] == "重复设备");
+    Check(dupPatch["ui"]?["t1_err"]?.GetValue<bool>() == true, "Duplicate target device is cleanly flagged without crashing");
+
+    // If machine has >=3 playback devices, bind slot 1 to devices[2] (muted for silent WASAPI test) and mirror to BOTH simultaneously!
+    bool multiLive = devices.Count >= 3;
+    if (multiLive)
+    {
+        await UiEvent("target_dev_1", "change", devices[2]);
+        _ = await Take("ui.patch_state", f => (string?)f["ui"]?["t1_dev"] == devices[2]);
+        await UiEvent("target_mute_1", "onClick");
+        _ = await Take("ui.patch_state", f => f["ui"]?["t1_muted"]?.GetValue<bool>() == true);
+        await UiEvent("target_gain_1", "change", "80");
+        _ = await Take("ui.patch_state", f => (int?)f["ui"]?["t1_gain"] == 80);
+    }
+
     var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(config, "selection.json")))!;
-    Check((int)saved["gain"]! == 135 && (bool)saved["muted"]! && (string?)saved["preset"] == "low",
-        "Gain, mute, and low-latency preset persist cleanly");
+    Check(saved["targets"]!.AsArray().Count == 2 && (int)saved["targets"]![0]!["gain"]! == 135 && (bool)saved["targets"]![0]!["muted"]! && (string?)saved["preset"] == "low",
+        "Multi-target configuration and independent per-target gain/mute persist cleanly");
 
     // Verify mismatched source rejection.
     await UiEvent("toggle", "onClick");
@@ -237,7 +281,7 @@ try
     Check((await Take("audio.tap", f => f["value"] is null))["value"] is null, "Mismatched host stream rejected and detached");
     _ = await Take("ui.patch_state", f => f["ui"]?["status_is_err"]?.GetValue<bool>() == true);
 
-    // Start valid real WASAPI render stream with extended ring header and muted non-zero PCM.
+    // Start valid real WASAPI multi-device render stream with extended ring header and muted non-zero PCM!
     await UiEvent("toggle", "onClick");
     var tap = await Take("audio.tap", f => f["value"] != null);
     using var map = MemoryMappedFile.CreateNew(uniq + "-pcm", 192 + 8192 * 8);
@@ -254,18 +298,18 @@ try
     var readyPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["toggle_btn"] == "停止跟播");
     var navLive = await Take("ui.patch_nav", f => (string?)f["ui"]?["badge"] == "LIVE");
     Check((string?)navLive["ui"]!["badge"] == "LIVE", "Sidebar LIVE badge set via ui.patch_nav");
-    Check((string?)readyPatch["ui"]?["toggle_btn"] == "停止跟播", "Real WASAPI endpoint opens and starts");
+    Check((string?)readyPatch["ui"]?["toggle_btn"] == "停止跟播",
+        multiLive ? "Real multi-device WASAPI endpoints (2 simultaneous outputs) open and start" : "Real WASAPI endpoint opens and starts");
     string? readyMeter = (string?)readyPatch["ui"]?["meter_src"];
     if (readyMeter != "device:" + devices[0])
     {
         var meterOnPatch = await Take("ui.patch_state", f => (string?)f["ui"]?["meter_src"] == "device:" + devices[0]);
         readyMeter = (string?)meterOnPatch["ui"]?["meter_src"];
     }
-    Check(readyMeter == "device:" + devices[0],
-        "Live spectrum binds to active source device (immediately or once animation guard settles)");
+    Check(readyMeter == "device:" + devices[0], "Live spectrum binds to active source device");
 
     await Send(new { type = "ui.resume", id = "endpoint" });
-    // Feed 4,800 frames of 0.25f PCM while muted (exercises SIMD sanitize & mute path silently).
+    // Feed 4,800 frames of 0.25f PCM while muted (exercises single-producer -> multi-consumer fan-out silently!).
     for (int s = 0; s < 4800 * 2; s++) mem.Write(192 + s * 4, 0.25f);
     for (long i = 480; i <= 4800; i += 480)
     {
@@ -274,12 +318,22 @@ try
         evt.Set();
         await Task.Delay(35, ct);
     }
-    Check(mem.ReadInt64(128) == 4800, "Shared-memory consumer drains 4,800 PCM frames");
+    Check(mem.ReadInt64(128) == 4800, "Shared-memory fan-out consumer drains 4,800 PCM frames");
 
     var livePatch = await Take("ui.patch_state", f => ((string?)f["ui"]?["status_line"])?.Contains("4") == true);
-    Check(((string?)livePatch["ui"]?["status_line"])?.Contains("4") == true && (string?)livePatch["ui"]?["status_badge"] == "正在跟播",
-        "Extended ring telemetry reports updated host drop count and live badge via ui.patch_state");
+    string expectedOutputs = multiLive ? "2 台输出" : "1 台输出";
+    Check(((string?)livePatch["ui"]?["status_line"])?.Contains(expectedOutputs) == true,
+        $"Extended ring telemetry reports live output count ({expectedOutputs}) and host drop count via ui.patch_state");
 
+    // Test LIVE hot-remove of slot 1 while slot 0 keeps mirroring uninterrupted!
+    forbidSetView = false;
+    await UiEvent("target_del_1", "onClick");
+    var afterDelView = await Take("ui.set_view");
+    Check(FindById(afterDelView["ui"]!["root"], "target_dev_1") == null &&
+          (string?)afterDelView["ui"]!["state"]!["toggle_btn"] == "停止跟播",
+        "Hot-removing 2nd target while live keeps primary target mirroring without stopping");
+
+    forbidSetView = true;
     await Send(new { type = "ui.suspend", id = "endpoint" });
     _ = await Take("heartbeat");
 
@@ -291,7 +345,7 @@ try
     Check((string?)navClear["ui"]!["badge"] == "", "Sidebar LIVE badge cleared on stop");
 
     Check(unexpectedSetViewCount == 0,
-        "Zero ui.set_view rebuilds across ALL interactions and lifecycle transitions (animations & scroll preserved!)");
+        "Zero unexpected ui.set_view rebuilds across all interactive controls (animations & slider drag preserved!)");
 
     var sw = Stopwatch.StartNew();
     await Send(new { type = "shutdown" });

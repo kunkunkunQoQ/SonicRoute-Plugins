@@ -7,11 +7,11 @@
     "zh-TW": "裝置跟播",
     "en-US": "Endpoint Mirror"
   },
-  "description": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets.",
+  "description": "Mirror audio from one playback device to one or more headsets/speakers simultaneously via host endpoint loopback and WASAPI shared output with independent per-device volume, mute, live spectrum, and latency presets.",
   "descriptions": {
-    "zh-CN": "选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，支持独立音量、静音与缓冲档位，不改默认设备或应用路由。",
-    "zh-TW": "選擇原播放裝置與跟播裝置後，透過宿主端點環回與 WASAPI 共用模式跟播聲音，支援獨立音量、靜音與緩衝檔位，不改預設裝置或應用程式路由。",
-    "en-US": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets."
+    "zh-CN": "把一台播放设备的声音通过宿主端点环回与 WASAPI 共享模式实时同步给一台或多台耳机/音箱，支持每台独立音量、静音、实时频谱与缓冲档位，不改默认设备或应用路由。",
+    "zh-TW": "把一台播放裝置的聲音透過宿主端點環回與 WASAPI 共用模式即時同步給一台或多台耳機/喇叭，支援每台獨立音量、靜音、即時頻譜與緩衝檔位，不改預設裝置或應用程式路由。",
+    "en-US": "Mirror audio from one playback device to one or more headsets/speakers simultaneously via host endpoint loopback and WASAPI shared output with independent per-device volume, mute, live spectrum, and latency presets."
   },
   "author": "kunkunkunQoQ",
   "homepage": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins",
