@@ -224,7 +224,7 @@ try
     // 4. Test silence-skip protection: saving when buffer is completely silent must NOT create an empty WAV!
     await Send(new { type = "hotkey", id = "save_clip" });
     var emptyOsd = await Take("osd.show");
-    Check(((string?)emptyOsd["text"])!.Contains("没有检测到声音") && Directory.GetFiles(clipDir, "*.wav").Length == 0,
+    Check(((string?)emptyOsd["text"])!.Contains("没有声音") && Directory.GetFiles(clipDir, "*.wav").Length == 0,
         "Pure silence triggers friendly OSD notice and writes zero empty WAV files");
 
     // 5. Feed real PCM into default endpoint tap and save via global hotkey + tray.menu!
@@ -250,12 +250,16 @@ try
     _ = await Take("ui.set_view", v => (string?)v["id"] == "replay");
     Check(((string?)trayOsd["text"])!.Contains("已保存"), "Tray menu quick-save exports clip and emits OSD toast");
 
-    // 6. Test collapsible @collapse persistence + invalid bare hotkey rejection vs valid rebind.
+    // 6. Test unified replay_sec switch, collapsible @collapse persistence, and hotkey validation/rebind.
+    await UiEvent("replay_sec", "change", "60s");
+    var durView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && (string?)v["ui"]?["state"]?["replay_sec"] == "60s");
+    Check(ContainsText(durView, "保存最近 1 分钟"), "Unified replay length switch updates Save button and buffer window");
+
     await UiEvent("@collapse", "change", "true");
     await UiEvent("hotkey_bind", "change", "F10");
     var bareHkView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "修饰键"));
-    Check(bareHkView["ui"]!["state"]!["settings_open"]?.GetValue<bool>() == true,
-        "Settings collapsible stays expanded across redraws after @collapse event");
+    Check(bareHkView["ui"]!["state"]!["more_open"]?.GetValue<bool>() == true,
+        "More options collapsible stays expanded across redraws after @collapse event");
     Check(ContainsText(bareHkView, "修饰键"), "Rejects bare hotkey without modifier instead of violating host protocol");
 
     await UiEvent("hotkey_bind", "change", "Ctrl+Alt+S");
@@ -352,8 +356,8 @@ try
     // 11. Close Chrome & Discord -> verify 90-second Rescue Window keeps audio savable after app exit!
     await Send(new { type = "close", stream = "s_chrome" });
     await Send(new { type = "close", stream = "s_discord" });
-    var rescueView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "抢救保存"));
-    Check(ContainsText(rescueView, "抢救保存"), "Closed routed apps stay available in 90s rescue window");
+    var rescueView = await Take("ui.set_view", v => (string?)v["id"] == "replay" && ContainsText(v, "抢救"));
+    Check(ContainsText(rescueView, "抢救"), "Closed routed apps stay available in 90s rescue window");
 
     await Task.Delay(550, ct);
     await UiEvent("save_track_0", "onClick");

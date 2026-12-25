@@ -47,7 +47,7 @@ internal sealed class App(Stream pipe)
     const double RescueWindowMs = 90_000.0;
     const long GlobalRamLimitBytes = 192L * 1024 * 1024;
     const int MaxRoutedTracks = 16;
-    const int MaxDisplayedClips = 6;
+    const int MaxDisplayedClips = 5;
 
     readonly StreamReader input = new(pipe, new UTF8Encoding(false), false, 4096, true);
     readonly StreamWriter output = new(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true, NewLine = "\n" };
@@ -55,12 +55,11 @@ internal sealed class App(Stream pipe)
     readonly ConcurrentQueue<Func<Task>> callbacks = new();
     readonly WavPreviewPlayer preview = new();
 
-    // Settings
+    // Settings (unified, minimal)
     string dataDir = "";
-    string sourceMode = "auto"; // auto | device | routed
+    bool routedOnly; // false = Auto (device loopback + auto-switch to canvas routes); true = canvas routes only
     string selectedDeviceId = CoreAudio.SystemDefaultRenderId;
-    int windowSeconds = 60;
-    int defaultSaveSeconds = 30; // 0 = full window
+    int replaySeconds = 30; // 15 | 30 | 60 | 120 | 300 — unified buffer & save length!
     string multiTrackMode = "mix"; // mix | separate
     string hotkeyCombo = HotkeyCodec.DefaultCombo;
     string customSaveFolder = "";
@@ -74,8 +73,7 @@ internal sealed class App(Stream pipe)
     Strings.Lang lang = Strings.Lang.ZhCn;
     bool registered;
     bool suspended = true;
-    bool settingsExpanded;
-    bool showHelp;
+    bool moreExpanded;
     bool tapSupported;
     bool patchNavSupported;
     bool osdSupported;
@@ -97,7 +95,7 @@ internal sealed class App(Stream pipe)
     string? pendingDialogClipId;
 
     // Audio tracks & rings
-    readonly ReplayTrack deviceTrack = new("device", "System Default", "device", "", 60);
+    readonly ReplayTrack deviceTrack = new("device", "System Default", "device", "", 30);
     RingConsumer? tapConsumer;
     string? activeTapStream;
     string activeTapDeviceId = "";
@@ -121,9 +119,8 @@ internal sealed class App(Stream pipe)
 
     // Telemetry patch diffing
     double lastPatchedFill = -1;
-    double lastPatchedPeak = -1;
-    string lastPatchedTelemetry = "";
-    string lastPatchedBadge = "";
+    string lastPatchedStats = "";
+    string lastPatchedStatus = "";
     string lastTraySaveLabel = "";
     string lastTrayPauseLabel = "";
 
@@ -171,16 +168,20 @@ internal sealed class App(Stream pipe)
             if (!File.Exists(p) || new FileInfo(p).Length > 32768) return;
             using var doc = JsonDocument.Parse(File.ReadAllText(p));
             var r = doc.RootElement;
-            string mode = Wire.Str(r, "sourceMode", "auto");
-            sourceMode = mode is "auto" or "device" or "routed" ? mode : "auto";
+            if (r.TryGetProperty("routedOnly", out var ro) && ro.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                routedOnly = ro.GetBoolean();
+            else
+                routedOnly = Wire.Str(r, "sourceMode", "auto") == "routed";
+
             string dev = Wire.Str(r, "deviceId", CoreAudio.SystemDefaultRenderId);
             selectedDeviceId = string.IsNullOrWhiteSpace(dev) ? CoreAudio.SystemDefaultRenderId : dev;
-            int win = Wire.IntVal(r, "windowSeconds", 60);
-            windowSeconds = win is 15 or 30 or 60 or 120 or 300 ? win : 60;
-            int defSave = Wire.IntVal(r, "defaultSaveSeconds", 30);
-            defaultSaveSeconds = defSave is 0 or 15 or 30 or 60 ? (defSave > windowSeconds ? 0 : defSave) : Math.Min(30, windowSeconds);
+
+            int sec = Wire.IntVal(r, "replaySeconds", Wire.IntVal(r, "windowSeconds", 30));
+            replaySeconds = sec is 15 or 30 or 60 or 120 or 300 ? sec : 30;
+
             string multi = Wire.Str(r, "multiTrackMode", "mix");
             multiTrackMode = multi is "mix" or "separate" ? multi : "mix";
+
             if (r.TryGetProperty("hotkey", out var hkEl) && hkEl.ValueKind == JsonValueKind.String)
             {
                 string rawHk = hkEl.GetString() ?? "";
@@ -195,7 +196,7 @@ internal sealed class App(Stream pipe)
             paused = Wire.BoolVal(r, "paused", false);
         }
         catch { }
-        deviceTrack.SetWindowSeconds(windowSeconds);
+        deviceTrack.SetWindowSeconds(replaySeconds);
     }
 
     void SaveSettings()
@@ -205,10 +206,9 @@ internal sealed class App(Stream pipe)
             if (dataDir.Length == 0) return;
             string p = Path.Combine(dataDir, "settings.json");
             string json = Wire.Encode(J(
-                ("sourceMode", sourceMode),
+                ("routedOnly", routedOnly),
                 ("deviceId", selectedDeviceId),
-                ("windowSeconds", windowSeconds),
-                ("defaultSaveSeconds", defaultSaveSeconds),
+                ("replaySeconds", replaySeconds),
                 ("multiTrackMode", multiTrackMode),
                 ("hotkey", hotkeyCombo),
                 ("saveFolder", customSaveFolder),
@@ -227,10 +227,8 @@ internal sealed class App(Stream pipe)
 
     bool ShouldTapDevice(double nowMs)
     {
-        if (paused || !tapSupported) return false;
-        if (sourceMode == "device") return true;
-        if (sourceMode == "auto") return !HasLiveRoutedTracks() && nowMs >= autoTapResumeAtMs;
-        return false;
+        if (paused || !tapSupported || routedOnly) return false;
+        return !HasLiveRoutedTracks() && nowMs >= autoTapResumeAtMs;
     }
 
     bool IsFollowingDefault() =>
@@ -304,7 +302,6 @@ internal sealed class App(Stream pipe)
             return;
         }
 
-        // Seamless switch: request the new endpoint without clearing deviceTrack!
         pendingTapRequest = "tap_" + Guid.NewGuid().ToString("N");
         pendingTapDeviceId = concreteId;
         pendingTapDeviceName = friendlyName;
@@ -331,7 +328,7 @@ internal sealed class App(Stream pipe)
         }
         if (!HotkeyCodec.TryParse(hotkeyCombo, out int vk, out int mods, out string norm))
         {
-            hotkeyHintKey = "settings.hotkey_need_mod";
+            hotkeyHintKey = "hotkey.need_mod";
             return;
         }
         hotkeyCombo = norm;
@@ -365,7 +362,6 @@ internal sealed class App(Stream pipe)
             }
         }
 
-        // Hard global memory guard across all tracks: evict oldest closed tracks first.
         long totalRam = TotalRamBytes();
         while (totalRam > GlobalRamLimitBytes)
         {
@@ -386,15 +382,15 @@ internal sealed class App(Stream pipe)
         return sum;
     }
 
-    (TrackStats Stats, string ActiveSourceLine, string BadgeText, string BadgeColor, bool IsLive) ComputeOverview(double nowMs)
+    (TrackStats Stats, string SourceLine, string StatusLabel, string StatusColor, bool IsLive) ComputeOverview(double nowMs)
     {
         bool liveRouted = HasLiveRoutedTracks();
-        bool useRouted = sourceMode == "routed" || (sourceMode == "auto" && liveRouted);
+        bool useRouted = routedOnly || liveRouted;
 
         if (paused)
         {
             var stats = AggregateOverviewStats(useRouted, nowMs);
-            return (stats, T("src.paused_hint"), T("badge.paused"), "@text.secondary", false);
+            return (stats, T("src.paused"), T("status.paused"), "@text.secondary", false);
         }
 
         if (useRouted)
@@ -403,30 +399,30 @@ internal sealed class App(Stream pipe)
             var activeNames = routedTracks.Where(t => !t.IsClosed).Select(t => t.Label).Distinct().ToArray();
             if (activeNames.Length == 0)
             {
-                var rescued = routedTracks.Where(t => t.IsClosed && t.GetStats(nowMs).HasAudio).ToArray();
-                string badge = rescued.Length > 0 ? T("badge.standby") : T("badge.waiting_route");
-                return (stats, T("src.waiting_route_hint"), badge, "@text.secondary", false);
+                bool hasRescued = routedTracks.Any(t => t.IsClosed && t.GetStats(nowMs).HasAudio);
+                return (stats, T("src.waiting_route"), hasRescued ? T("status.standby") : T("status.waiting_route"), "@text.secondary", false);
             }
-            string names = activeNames.Length <= 3
-                ? string.Join("、", activeNames)
-                : string.Join("、", activeNames.Take(2)) + $" +{activeNames.Length - 2}";
-            string badgeLive = stats.HasAudio ? T("badge.buffering") : T("badge.standby");
-            return (stats, F("src.active_routed", names), badgeLive, stats.HasAudio ? "@success" : "@accent", true);
+            string names = activeNames.Length <= 2
+                ? string.Join(" + ", activeNames)
+                : string.Join(" + ", activeNames.Take(2)) + $" +{activeNames.Length - 2}";
+            return (stats, F("src.routed_fmt", names),
+                stats.HasAudio ? T("status.buffering") : T("status.standby"),
+                stats.HasAudio ? "@success" : "@accent", true);
         }
 
-        // Device loopback mode
         var devStats = deviceTrack.GetStats(nowMs);
         if (!tapSupported)
-            return (devStats, T("err.unsupported"), T("badge.check"), "@fail", false);
+            return (devStats, T("err.unsupported"), T("status.check"), "@fail", false);
         if (pendingTapRequest != null && activeTapStream == null)
-            return (devStats, T("badge.connecting"), T("badge.connecting"), "@accent", false);
+            return (devStats, T("status.connecting"), T("status.connecting"), "@accent", false);
         if (activeTapStream == null)
-            return (devStats, T("src.waiting_device_hint"), T("badge.waiting_device"), "@fail", false);
+            return (devStats, T("src.waiting_device"), T("status.waiting_device"), "@fail", false);
 
         string devName = activeTapDeviceName.Length > 0 ? activeTapDeviceName : T("device.sys_label");
-        string line = IsFollowingDefault() ? F("src.active_default", devName) : F("src.active_device", devName);
-        string devBadge = devStats.HasAudio ? T("badge.buffering") : T("badge.standby");
-        return (devStats, line, devBadge, devStats.HasAudio ? "@success" : "@accent", true);
+        string line = IsFollowingDefault() ? F("src.default_fmt", devName) : devName;
+        return (devStats, line,
+            devStats.HasAudio ? T("status.buffering") : T("status.standby"),
+            devStats.HasAudio ? "@success" : "@accent", true);
     }
 
     TrackStats AggregateOverviewStats(bool routed, double nowMs)
@@ -450,8 +446,8 @@ internal sealed class App(Stream pipe)
         return new TrackStats(maxTimeline, maxAudible, totalRam, maxPeak, totalDrops, hasAudio);
     }
 
-    // Card helper that guarantees exact vertical height for SonicRoute's native layout engine.
-    static object Card(List<(object Node, int Height)> rows, int padding = 12, int gap = 8)
+    // Pure native SonicRoute card (omits style background so UiPrimitives.DrawCard renders the exact host surface).
+    static object NativeCard(List<(object Node, int Height)> rows, int padding = 14, int gap = 10)
     {
         int totalH = padding * 2;
         var children = new List<object>(rows.Count);
@@ -461,139 +457,177 @@ internal sealed class App(Stream pipe)
             totalH += rows[i].Height;
             children.Add(rows[i].Node);
         }
-        return J(
-            ("type", "card"),
-            ("height", totalH),
-            ("padding", padding),
-            ("gap", gap),
-            ("style", J(("background", "#26808080"), ("border", "@border"), ("stroke", 1), ("radius", 10), ("clip", true))),
-            ("children", children));
+        return J(("type", "card"), ("height", totalH), ("padding", padding), ("gap", gap), ("children", children));
     }
 
-    string PrimarySaveLabel()
-    {
-        string core = defaultSaveSeconds == 0
-            ? F("btn.save_all", windowSeconds)
-            : F("btn.save_sec", Math.Min(defaultSaveSeconds, windowSeconds));
-        if (hotkeyActive && hotkeyCombo.Length > 0) core += $" ({hotkeyCombo})";
-        return core;
-    }
+    string PrimarySaveLabel() =>
+        replaySeconds >= 60 && replaySeconds % 60 == 0
+            ? F("btn.save_min", replaySeconds / 60)
+            : F("btn.save_sec", replaySeconds);
 
-    string TraySaveLabel() =>
-        defaultSaveSeconds == 0
-            ? T("tray.save_all")
-            : F("tray.save", Math.Min(defaultSaveSeconds, windowSeconds));
-
-    object HeroCard(TrackStats stats, string sourceLine, double fillPercent)
+    string DurationSegmentLabel(int sec) => sec switch
     {
-        string telemetry = F("telemetry.fmt", stats.AudibleSeconds, windowSeconds, WavStorage.FormatBytes(TotalRamBytes()));
+        15 => "15s",
+        30 => "30s",
+        60 => "60s",
+        120 => "2m",
+        300 => "5m",
+        _ => $"{sec}s"
+    };
+
+    static int ParseDurationSegment(string val) => val switch
+    {
+        "15s" => 15,
+        "60s" => 60,
+        "2m" or "120s" => 120,
+        "5m" or "300s" => 300,
+        _ => 30
+    };
+
+    string FormatStatsLine(TrackStats stats) =>
+        $"{stats.AudibleSeconds:F1}s / {replaySeconds}s · {WavStorage.FormatBytes(TotalRamBytes())}";
+
+    object HeroCard(TrackStats stats, string sourceLine, string statusLabel, string statusColor)
+    {
+        string statsText = FormatStatsLine(stats);
+        string[] durOpts = ["15s", "30s", "60s", "2m", "5m"];
+
         var rows = new List<(object, int)>
         {
+            // Clean 1-line active source + live stats readout
             (J(("type", "row"), ("height", 22), ("gap", 8), ("align", "center"), ("children", new object[]
             {
-                J(("type", "icon"), ("icon", "History"), ("width", 16), ("height", 16), ("style", J(("color", "@accent")))),
+                J(("type", "text"), ("id", "status_dot"), ("$bind", "status_text"), ("text", statusLabel),
+                    ("width", 68), ("height", 22), ("style", J(("fontSize", 12), ("fontWeight", 600), ("color", statusColor)))),
                 J(("type", "text"), ("text", sourceLine), ("weight", 1), ("height", 22),
-                    ("style", J(("fontSize", 13.5), ("fontWeight", 600))))
+                    ("style", J(("fontSize", 13), ("fontWeight", 500)))),
+                J(("type", "text"), ("id", "stats_text"), ("$bind", "stats_text"), ("text", statsText),
+                    ("width", 142), ("height", 22), ("align", "right"), ("tabular-nums", true),
+                    ("style", J(("fontSize", 12), ("color", "@text.secondary"))))
             })), 22),
-            (J(("type", "row"), ("height", 14), ("gap", 8), ("align", "center"), ("children", new object[]
+
+            // Single sleek buffer fill bar
+            (J(("type", "progress"), ("id", "fill_bar"), ("$bind", "fill_pct"), ("min", 0), ("max", 100),
+                ("height", 8), ("style", J(("accent", "@accent")))), 8),
+
+            // Big primary Save + Pause + Clear icon button
+            (J(("type", "row"), ("height", 38), ("gap", 8), ("children", new object[]
             {
-                J(("type", "progress"), ("id", "fill_bar"), ("$bind", "fill_pct"), ("min", 0), ("max", 100),
-                    ("weight", 1), ("height", 10), ("style", J(("accent", "@accent")))),
-                J(("type", "progress"), ("id", "peak_bar"), ("$bind", "peak_pct"), ("min", 0), ("max", 100),
-                    ("width", 64), ("height", 10), ("style", J(("accent", "@success"))))
-            })), 14),
-            (J(("type", "text"), ("id", "telemetry"), ("$bind", "telemetry"), ("text", telemetry),
-                ("height", 20), ("tabular-nums", true), ("style", J(("fontSize", 12), ("color", "@text.secondary")))), 20),
-            (J(("type", "row"), ("height", 36), ("gap", 8), ("children", new object[]
-            {
-                J(("type", "accent_button"), ("id", "save_primary"), ("icon", "Check"),
+                J(("type", "accent_button"), ("id", "save_primary"), ("icon", "History"),
                     ("text", savingBusy ? T("btn.saving") : PrimarySaveLabel()),
-                    ("onClick", "save_primary"), ("weight", 1), ("height", 36), ("disabled", savingBusy)),
+                    ("onClick", "save_primary"), ("weight", 1), ("height", 38), ("disabled", savingBusy)),
                 J(("type", "secondary_button"), ("id", "pause_toggle"), ("icon", paused ? "Play" : "Pause"),
                     ("text", paused ? T("btn.resume") : T("btn.pause")),
-                    ("onClick", "pause_toggle"), ("width", 86), ("height", 36)),
-                J(("type", "secondary_button"), ("id", "clear_buf"), ("icon", "Reset"),
-                    ("text", T("btn.clear")), ("onClick", "clear_buf"), ("width", 74), ("height", 36))
-            })), 36)
+                    ("onClick", "pause_toggle"), ("width", 88), ("height", 38)),
+                J(("type", "icon_button"), ("id", "clear_buf"), ("icon", "Reset"),
+                    ("text", T("tip.clear")), ("tooltip", T("tip.clear")),
+                    ("onClick", "clear_buf"), ("width", 38), ("height", 38))
+            })), 38),
+
+            // Unified replay length selector right below Save
+            (J(("type", "row"), ("height", 30), ("gap", 10), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "text"), ("text", T("label.duration")), ("width", 62), ("height", 30),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "segmented"), ("id", "replay_sec"), ("weight", 1), ("height", 30),
+                    ("$bind", "replay_sec"), ("options", durOpts), ("onChange", "replay_sec"))
+            })), 30)
         };
 
-        var quickBtns = new List<object>
-        {
-            J(("type", "text"), ("text", T("quick.label")), ("width", 64), ("height", 26),
-                ("style", J(("fontSize", 12), ("color", "@text.secondary"))))
-        };
-        foreach (int sec in new[] { 15, 30, 60 })
-        {
-            if (sec >= windowSeconds) continue;
-            quickBtns.Add(J(("type", "secondary_button"), ("id", $"save_{sec}"), ("text", $"{sec}s"),
-                ("onClick", $"save_{sec}"), ("width", 52), ("height", 26), ("disabled", savingBusy)));
-        }
-        quickBtns.Add(J(("type", "secondary_button"), ("id", "save_all"), ("text", $"{T("quick.all")} ({windowSeconds}s)"),
-            ("onClick", "save_all"), ("width", 88), ("height", 26), ("disabled", savingBusy)));
-        rows.Add((J(("type", "row"), ("height", 26), ("gap", 6), ("align", "center"), ("children", quickBtns)), 26));
-
-        return Card(rows);
+        return NativeCard(rows);
     }
 
-    object SourceCard(double nowMs)
+    object SetupCard(double nowMs)
     {
-        string[] modeOptions = [T("mode.auto"), T("mode.device"), T("mode.routed")];
+        var hotkeyStyle = J(
+            ("background", "@surface.bg"),
+            ("border", hotkeyConflict || hotkeyHintKey.Length > 0 ? "@fail" : "@border"),
+            ("stroke", 1),
+            ("radius", 6),
+            ("color", hotkeyCombo.Length > 0 ? "@accent" : "@text.secondary"),
+            ("fontSize", 12.5),
+            ("fontWeight", hotkeyCombo.Length > 0 ? 600 : 400),
+            ("hover", J(("background", "@nav.hover"), ("border", "@accent"))));
+
         var rows = new List<(object, int)>
         {
-            (J(("type", "row"), ("height", 22), ("gap", 8), ("align", "center"), ("children", new object[]
+            // Row 1: Playback device picker + Routed-only toggle
+            (J(("type", "row"), ("height", 32), ("gap", 8), ("align", "center"), ("children", new object[]
             {
-                J(("type", "icon"), ("icon", "Speaker"), ("width", 16), ("height", 16), ("style", J(("color", "@accent")))),
-                J(("type", "text"), ("text", T("card.source")), ("weight", 1), ("height", 22),
-                    ("style", J(("fontSize", 14), ("fontWeight", 600)))),
-                J(("type", "badge"), ("text", ModeLabel(sourceMode)))
-            })), 22),
-            (J(("type", "segmented"), ("id", "source_mode"), ("height", 30), ("$bind", "source_mode"),
-                ("options", modeOptions), ("onChange", "source_mode")), 30)
+                J(("type", "text"), ("text", T("label.source")), ("width", 62), ("height", 32),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "device_picker"), ("id", "device_pick"), ("flow", "render"),
+                    ("includeDefault", true), ("weight", 1), ("height", 32), ("disabled", routedOnly),
+                    ("value", selectedDeviceId), ("onChange", "device_pick")),
+                J(("type", "secondary_button"), ("id", "routed_only"), ("text", T("btn.routed_only")),
+                    ("tooltip", T("tip.routed_only")), ("selected", routedOnly),
+                    ("onClick", "routed_only"), ("width", 96), ("height", 32))
+            })), 32),
+
+            // Row 2: Global hotkey pill + clear
+            (J(("type", "row"), ("height", 32), ("gap", 8), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "text"), ("text", T("label.hotkey")), ("width", 62), ("height", 32),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                hotkeyCombo.Length > 0
+                    ? J(("type", "hotkey_recorder"), ("id", "hotkey_bind"), ("weight", 1), ("height", 32),
+                        ("align", "center"), ("value", hotkeyCombo), ("onChange", "hotkey_bind"), ("style", hotkeyStyle))
+                    : J(("type", "hotkey_recorder"), ("id", "hotkey_bind"), ("weight", 1), ("height", 32),
+                        ("align", "center"), ("text", T("hotkey.unbound")), ("value", ""), ("onChange", "hotkey_bind"), ("style", hotkeyStyle)),
+                J(("type", "icon_button"), ("id", "hotkey_clear"), ("icon", "Close"),
+                    ("text", T("tip.hotkey_clear")), ("tooltip", T("tip.hotkey_clear")),
+                    ("onClick", "hotkey_clear"), ("width", 32), ("height", 32), ("disabled", hotkeyCombo.Length == 0))
+            })), 32),
+
+            // Row 3: Save folder picker + open folder
+            (J(("type", "row"), ("height", 32), ("gap", 8), ("align", "center"), ("children", new object[]
+            {
+                J(("type", "text"), ("text", T("label.folder")), ("width", 62), ("height", 32),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "folder_picker"), ("id", "save_folder"), ("weight", 1), ("height", 32),
+                    ("value", EffectiveSaveFolder()), ("onChange", "save_folder")),
+                J(("type", "icon_button"), ("id", "open_folder"), ("icon", "File"),
+                    ("text", T("tip.open_folder")), ("tooltip", T("tip.open_folder")),
+                    ("onClick", "open_folder"), ("width", 32), ("height", 32))
+            })), 32)
         };
 
-        if (sourceMode != "routed")
+        // Only show hotkey feedback line when there's a conflict or invalid bare key
+        string hkWarn = hotkeyHintKey.Length > 0 ? T(hotkeyHintKey) : hotkeyConflict ? T("hotkey.conflict") : "";
+        if (hkWarn.Length > 0)
         {
-            rows.Add((J(("type", "device_picker"), ("id", "device_pick"), ("flow", "render"),
-                ("includeDefault", true), ("height", 34),
-                ("value", selectedDeviceId), ("onChange", "device_pick")), 34));
-            rows.Add((J(("type", "text"), ("height", 18),
-                ("text", IsFollowingDefault() ? T("device.follow_hint") : T("device.pinned_hint")),
-                ("style", J(("fontSize", 11.5), ("color", "@text.secondary")))), 18));
+            rows.Add((J(("type", "text"), ("height", 18), ("text", hkWarn),
+                ("style", J(("fontSize", 12), ("color", "@fail")))), 18));
         }
 
+        // Routed isolated tracks (appear automatically only when apps are forwarded or in 90s rescue window)
         if (routedTracks.Count > 0)
         {
             rows.Add((J(("type", "divider"), ("height", 1)), 1));
-            rows.Add((J(("type", "row"), ("height", 22), ("gap", 6), ("align", "center"), ("children", new object[]
-            {
-                J(("type", "icon"), ("icon", "Apps"), ("width", 15), ("height", 15), ("style", J(("color", "@accent")))),
-                J(("type", "text"), ("text", T("routed.title")), ("weight", 1), ("height", 22),
-                    ("style", J(("fontSize", 13), ("fontWeight", 600)))),
-                J(("type", "badge"), ("text", routedTracks.Count.ToString(CultureInfo.InvariantCulture)))
-            })), 22));
-
-            int shown = Math.Min(routedTracks.Count, 5);
+            int shown = Math.Min(routedTracks.Count, 4);
             for (int i = 0; i < shown; i++)
             {
                 var tr = routedTracks[i];
                 var ts = tr.GetStats(nowMs);
-                string labelText = tr.IsClosed
+                string label = tr.IsClosed
                     ? F("routed.rescue_fmt", tr.Label, Math.Max(1, (int)Math.Ceiling((RescueWindowMs - (nowMs - tr.ClosedAtMs)) / 1000.0)))
                     : F("routed.live_fmt", tr.Label, ts.AudibleSeconds);
-                string btnText = tr.IsClosed ? T("routed.rescue_one") : T("routed.save_one");
                 rows.Add((J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
                 {
-                    J(("type", "text"), ("text", labelText), ("weight", 1), ("height", 28),
+                    J(("type", "icon"), ("icon", "Apps"), ("width", 14), ("height", 14),
+                        ("style", J(("color", tr.IsClosed ? "@text.secondary" : "@accent")))),
+                    J(("type", "text"), ("text", label), ("weight", 1), ("height", 28),
                         ("style", J(("fontSize", 12.5), ("color", tr.IsClosed ? "@text.secondary" : "@text.primary")))),
-                    J(("type", "secondary_button"), ("id", $"save_track_{i}"), ("text", btnText),
-                        ("onClick", $"save_track_{i}"), ("width", 88), ("height", 26), ("disabled", savingBusy || !ts.HasAudio))
+                    J(("type", "secondary_button"), ("id", $"save_track_{i}"),
+                        ("text", tr.IsClosed ? T("routed.rescue") : T("routed.save")),
+                        ("onClick", $"save_track_{i}"), ("width", 64), ("height", 26), ("disabled", savingBusy || !ts.HasAudio))
                 })), 28));
             }
 
-            if (routedTracks.Count >= 2 || sourceMode == "routed")
+            if (routedTracks.Count >= 2)
             {
                 string[] multiOpts = [T("multi.mix"), T("multi.separate")];
-                rows.Add((J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
+                rows.Add((J(("type", "row"), ("height", 28), ("gap", 10), ("align", "center"), ("children", new object[]
                 {
                     J(("type", "text"), ("text", T("multi.label")), ("width", 74), ("height", 28),
                         ("style", J(("fontSize", 12), ("color", "@text.secondary")))),
@@ -602,36 +636,30 @@ internal sealed class App(Stream pipe)
                 })), 28));
             }
         }
-        else
-        {
-            rows.Add((J(("type", "text"), ("height", 32), ("wrap", true), ("text", T("routed.empty_hint")),
-                ("style", J(("fontSize", 11.5), ("color", "@text.secondary")))), 32));
-        }
 
-        return Card(rows);
+        return NativeCard(rows);
     }
 
     object ClipsCard()
     {
         string? playingId = preview.PlayingClipId;
+        string headerTitle = clips.Count > 0 ? $"{T("clips.title")} ({clips.Count})" : T("clips.title");
         var rows = new List<(object, int)>
         {
             (J(("type", "row"), ("height", 26), ("gap", 8), ("align", "center"), ("children", new object[]
             {
-                J(("type", "icon"), ("icon", "File"), ("width", 16), ("height", 16), ("style", J(("color", "@accent")))),
-                J(("type", "text"), ("text", T("clips.title")), ("weight", 1), ("height", 26),
+                J(("type", "text"), ("text", headerTitle), ("weight", 1), ("height", 26),
                     ("style", J(("fontSize", 14), ("fontWeight", 600)))),
-                J(("type", "badge"), ("text", clips.Count.ToString(CultureInfo.InvariantCulture))),
-                J(("type", "secondary_button"), ("id", "open_folder"), ("text", T("clips.open_folder")),
-                    ("onClick", "open_folder"), ("width", 90), ("height", 26))
+                J(("type", "secondary_button"), ("id", "clips_open_folder"), ("text", T("clips.open_folder")),
+                    ("onClick", "open_folder"), ("width", 82), ("height", 26))
             })), 26)
         };
 
         if (clips.Count == 0)
         {
-            rows.Add((J(("type", "text"), ("height", 32), ("wrap", true), ("text", T("clips.empty")),
-                ("style", J(("fontSize", 12), ("color", "@text.secondary")))), 32));
-            return Card(rows);
+            rows.Add((J(("type", "text"), ("height", 20), ("text", T("clips.empty")),
+                ("style", J(("fontSize", 12), ("color", "@text.secondary")))), 20));
+            return NativeCard(rows);
         }
 
         int count = Math.Min(clips.Count, MaxDisplayedClips);
@@ -640,127 +668,78 @@ internal sealed class App(Stream pipe)
             var c = clips[i];
             bool isPlaying = string.Equals(playingId, c.Id, StringComparison.Ordinal);
             string timeText = DateTimeOffset.FromUnixTimeMilliseconds(c.CreatedUnixMs).ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            string title = Path.GetFileNameWithoutExtension(c.FileName);
             string meta = $"{timeText} · {c.DurationSec:F1}s · {WavStorage.FormatBytes(c.SizeBytes)}";
-            rows.Add((J(("type", "row"), ("height", 34), ("gap", 6), ("align", "center"), ("children", new object[]
+
+            rows.Add((J(("type", "row"), ("height", 38), ("gap", 6), ("align", "center"), ("children", new object[]
             {
-                J(("type", "column"), ("weight", 1), ("height", 34), ("gap", 1), ("children", new object[]
-                {
-                    J(("type", "text"), ("text", c.FileName), ("height", 18), ("style", J(("fontSize", 12.5), ("fontWeight", 500)))),
-                    J(("type", "text"), ("text", meta), ("height", 15), ("tabular-nums", true),
-                        ("style", J(("fontSize", 11), ("color", "@text.secondary"))))
-                })),
                 J(("type", "icon_button"), ("id", $"clip_play_{i}"), ("icon", isPlaying ? "Pause" : "Play"),
-                    ("text", isPlaying ? T("clips.stop_tip") : T("clips.play_tip")), ("selected", isPlaying),
-                    ("onClick", $"clip_play_{i}"), ("width", 28), ("height", 28)),
+                    ("text", isPlaying ? T("clips.stop_tip") : T("clips.play_tip")),
+                    ("tooltip", isPlaying ? T("clips.stop_tip") : T("clips.play_tip")),
+                    ("selected", isPlaying), ("onClick", $"clip_play_{i}"), ("width", 30), ("height", 30)),
+                J(("type", "column"), ("weight", 1), ("height", 38), ("gap", 2), ("children", new object[]
+                {
+                    J(("type", "text"), ("text", title), ("height", 19), ("style", J(("fontSize", 12.5), ("fontWeight", 500)))),
+                    J(("type", "text"), ("text", meta), ("height", 16), ("tabular-nums", true),
+                        ("style", J(("fontSize", 11.5), ("color", "@text.secondary"))))
+                })),
                 J(("type", "secondary_button"), ("id", $"clip_reveal_{i}"), ("text", T("clips.locate")),
-                    ("onClick", $"clip_reveal_{i}"), ("width", 56), ("height", 28)),
-                J(("type", "icon_button"), ("id", $"clip_rename_{i}"), ("icon", "Edit"), ("text", T("clips.rename_tip")),
+                    ("onClick", $"clip_reveal_{i}"), ("width", 54), ("height", 28)),
+                J(("type", "icon_button"), ("id", $"clip_rename_{i}"), ("icon", "Edit"),
+                    ("text", T("clips.rename_tip")), ("tooltip", T("clips.rename_tip")),
                     ("onClick", $"clip_rename_{i}"), ("width", 28), ("height", 28)),
-                J(("type", "icon_button"), ("id", $"clip_del_{i}"), ("icon", "Delete"), ("text", T("clips.delete_tip")),
+                J(("type", "icon_button"), ("id", $"clip_del_{i}"), ("icon", "Delete"),
+                    ("text", T("clips.delete_tip")), ("tooltip", T("clips.delete_tip")),
                     ("onClick", $"clip_del_{i}"), ("width", 28), ("height", 28))
-            })), 34));
+            })), 38));
         }
-        return Card(rows);
+        return NativeCard(rows);
     }
 
-    object SettingsPanel()
+    object MorePanel()
     {
-        string[] winOpts = ["15s", "30s", "60s", "120s", "300s"];
-        string[] saveOpts = ["15s", "30s", "60s", T("quick.all")];
         string[] fmtOpts = [T("format.stereo"), T("format.mono")];
         string[] retOpts = [T("ret.off"), T("ret.50"), T("ret.100")];
-        long peakBytes = (long)windowSeconds * ReplayTrack.SampleRate * 2 * sizeof(short);
 
-        string hkStatus = hotkeyHintKey.Length > 0
-            ? T(hotkeyHintKey)
-            : hotkeyConflict ? T("settings.hotkey_conflict")
-            : hotkeyActive ? T("settings.hotkey_ok")
-            : "";
-        string hkColor = (hotkeyConflict || hotkeyHintKey.Length > 0) ? "@fail" : "@text.secondary";
-
-        var items = new List<object>
+        var items = new object[]
         {
-            J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
+            J(("type", "toggle"), ("id", "trim_silence"), ("text", T("opt.trim")), ("height", 30),
+                ("$bind", "trim_silence"), ("onChange", "trim_silence")),
+            J(("type", "toggle"), ("id", "osd_notify"), ("text", T("opt.osd")), ("height", 30),
+                ("$bind", "osd_notify"), ("onChange", "osd_notify")),
+            J(("type", "row"), ("height", 28), ("gap", 10), ("align", "center"), ("children", new object[]
             {
-                J(("type", "text"), ("text", T("settings.window")), ("width", 96), ("height", 28), ("style", J(("fontSize", 12.5)))),
-                J(("type", "segmented"), ("id", "window_sec"), ("weight", 1), ("height", 28),
-                    ("$bind", "window_sec"), ("options", winOpts), ("onChange", "window_sec"))
+                J(("type", "text"), ("text", T("opt.format")), ("width", 68), ("height", 28),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "segmented"), ("id", "wav_format"), ("weight", 1), ("height", 28),
+                    ("$bind", "wav_format"), ("options", fmtOpts), ("onChange", "wav_format"))
             })),
-            J(("type", "text"), ("height", 18), ("text", F("settings.window_ram", WavStorage.FormatBytes(peakBytes))),
-                ("style", J(("fontSize", 11.5), ("color", "@text.secondary")))),
-            J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
+            J(("type", "row"), ("height", 28), ("gap", 10), ("align", "center"), ("children", new object[]
             {
-                J(("type", "text"), ("text", T("settings.default_save")), ("width", 96), ("height", 28), ("style", J(("fontSize", 12.5)))),
-                J(("type", "segmented"), ("id", "default_save"), ("weight", 1), ("height", 28),
-                    ("$bind", "default_save"), ("options", saveOpts), ("onChange", "default_save"))
+                J(("type", "text"), ("text", T("opt.retention")), ("width", 68), ("height", 28),
+                    ("style", J(("fontSize", 12.5), ("color", "@text.secondary")))),
+                J(("type", "segmented"), ("id", "retention"), ("weight", 1), ("height", 28),
+                    ("$bind", "retention"), ("options", retOpts), ("onChange", "retention"))
             })),
-            J(("type", "row"), ("height", 30), ("gap", 8), ("align", "center"), ("children", new object[]
-            {
-                J(("type", "text"), ("text", T("settings.hotkey")), ("width", 96), ("height", 30), ("style", J(("fontSize", 12.5)))),
-                hotkeyCombo.Length > 0
-                    ? J(("type", "hotkey_recorder"), ("id", "hotkey_bind"), ("weight", 1), ("height", 30),
-                        ("value", hotkeyCombo), ("onChange", "hotkey_bind"))
-                    : J(("type", "hotkey_recorder"), ("id", "hotkey_bind"), ("weight", 1), ("height", 30),
-                        ("text", T("settings.hotkey_unbound")), ("value", ""), ("onChange", "hotkey_bind")),
-                J(("type", "secondary_button"), ("id", "hotkey_clear"), ("text", T("settings.hotkey_clear")),
-                    ("onClick", "hotkey_clear"), ("width", 56), ("height", 30), ("disabled", hotkeyCombo.Length == 0))
-            }))
+            J(("type", "text"), ("autoHeight", true), ("wrap", true), ("text", T("opt.privacy")),
+                ("style", J(("fontSize", 11.5), ("color", "@text.secondary"))))
         };
-        if (hkStatus.Length > 0)
-        {
-            items.Add(J(("type", "text"), ("height", 18), ("text", hkStatus),
-                ("style", J(("fontSize", 11.5), ("color", hkColor)))));
-        }
-        items.Add(J(("type", "row"), ("height", 32), ("gap", 8), ("align", "center"), ("children", new object[]
-        {
-            J(("type", "text"), ("text", T("settings.folder")), ("width", 96), ("height", 32), ("style", J(("fontSize", 12.5)))),
-            J(("type", "folder_picker"), ("id", "save_folder"), ("weight", 1), ("height", 32),
-                ("value", EffectiveSaveFolder()), ("onChange", "save_folder")),
-            J(("type", "secondary_button"), ("id", "folder_reset"), ("text", T("settings.folder_reset")),
-                ("onClick", "folder_reset"), ("width", 56), ("height", 32), ("disabled", customSaveFolder.Length == 0))
-        })));
-        items.Add(J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
-        {
-            J(("type", "text"), ("text", T("settings.format")), ("width", 96), ("height", 28), ("style", J(("fontSize", 12.5)))),
-            J(("type", "segmented"), ("id", "wav_format"), ("weight", 1), ("height", 28),
-                ("$bind", "wav_format"), ("options", fmtOpts), ("onChange", "wav_format"))
-        })));
-        items.Add(J(("type", "settings_switch"), ("id", "trim_silence"), ("icon", "Clock"),
-            ("text", T("settings.trim")), ("hint", T("settings.trim_hint")), ("height", 48),
-            ("$bind", "trim_silence"), ("onChange", "trim_silence")));
-        items.Add(J(("type", "settings_switch"), ("id", "osd_notify"), ("icon", "Info"),
-            ("text", T("settings.osd")), ("hint", T("settings.osd_hint")), ("height", 48),
-            ("$bind", "osd_notify"), ("onChange", "osd_notify")));
-        items.Add(J(("type", "row"), ("height", 28), ("gap", 8), ("align", "center"), ("children", new object[]
-        {
-            J(("type", "text"), ("text", T("settings.retention")), ("width", 96), ("height", 28), ("style", J(("fontSize", 12.5)))),
-            J(("type", "segmented"), ("id", "retention"), ("weight", 1), ("height", 28),
-                ("$bind", "retention"), ("options", retOpts), ("onChange", "retention"))
-        })));
 
         return J(
             ("type", "collapsible"),
-            ("id", "settings_panel"),
-            ("title", T("settings.title")),
+            ("id", "more_panel"),
+            ("title", T("more.title")),
             ("icon", "Settings"),
             ("padding", 12),
             ("gap", 8),
-            ("$bind", "settings_open"),
-            ("onChange", "settings_open"),
-            ("style", J(("background", "#26808080"), ("border", "@border"), ("stroke", 1), ("radius", 10))),
+            ("$bind", "more_open"),
+            ("onChange", "more_open"),
             ("children", items));
     }
 
-    string ModeLabel(string mode) => mode switch
-    {
-        "device" => T("mode.device"),
-        "routed" => T("mode.routed"),
-        _ => T("mode.auto")
-    };
-
     string MultiLabel(string mode) => mode == "separate" ? T("multi.separate") : T("multi.mix");
-    string SaveOptLabel() => defaultSaveSeconds == 0 ? T("quick.all") : $"{defaultSaveSeconds}s";
     string RetentionLabel() => retentionLimit switch { 50 => T("ret.50"), 100 => T("ret.100"), _ => T("ret.off") };
+    string TraySaveLabel() => F("tray.save", replaySeconds);
 
     async Task UpdateNavBadge(bool live)
     {
@@ -811,67 +790,42 @@ internal sealed class App(Stream pipe)
     async Task View()
     {
         double nowMs = MonoClock.NowMs;
-        var (stats, sourceLine, badgeText, badgeColor, isLive) = ComputeOverview(nowMs);
-        double fillPct = Math.Clamp(Math.Round(stats.AudibleSeconds / windowSeconds * 100.0, 1), 0, 100);
-        double peakPct = Math.Clamp(Math.Round(stats.Peak * 100.0, 1), 0, 100);
-        string telemetry = F("telemetry.fmt", stats.AudibleSeconds, windowSeconds, WavStorage.FormatBytes(TotalRamBytes()));
+        var (stats, sourceLine, statusLabel, statusColor, isLive) = ComputeOverview(nowMs);
+        double fillPct = Math.Clamp(Math.Round(stats.AudibleSeconds / replaySeconds * 100.0, 1), 0, 100);
+        string statsText = FormatStatsLine(stats);
 
         var nodes = new List<object>
         {
-            J(("type", "row"), ("height", 30), ("gap", 8), ("align", "center"), ("children", new object[]
-            {
-                J(("type", "text"), ("text", T("title")), ("weight", 1), ("height", 30),
-                    ("style", J(("fontSize", 21), ("fontWeight", 650)))),
-                J(("type", "badge"), ("id", "status_badge"), ("$bind", "badge_text"), ("text", badgeText),
-                    ("style", J(("color", badgeColor))))
-            })),
-            HeroCard(stats, sourceLine, fillPct)
+            J(("type", "text"), ("text", T("title")), ("height", 30),
+                ("style", J(("fontSize", 21), ("fontWeight", 650)))),
+            HeroCard(stats, sourceLine, statusLabel, statusColor)
         };
 
         if (statusText.Length > 0)
         {
             nodes.Add(J(("type", "text"), ("text", statusText), ("wrap", true), ("autoHeight", true),
-                ("style", J(("color", statusFailed ? "@fail" : "@text.secondary"), ("fontSize", 12.5)))));
+                ("style", J(("color", statusFailed ? "@fail" : "@text.secondary"), ("fontSize", 12)))));
         }
 
-        nodes.Add(SourceCard(nowMs));
+        nodes.Add(SetupCard(nowMs));
         nodes.Add(ClipsCard());
-        nodes.Add(SettingsPanel());
-
-        nodes.Add(J(("type", "row"), ("height", 30), ("gap", 8), ("wrap", true), ("children", new object[]
-        {
-            J(("type", "secondary_button"), ("id", "refresh"), ("icon", "Refresh"), ("text", T("footer.refresh")),
-                ("onClick", "refresh"), ("width", 104), ("height", 30)),
-            J(("type", "secondary_button"), ("id", "help"), ("icon", "Info"),
-                ("text", showHelp ? T("footer.help_hide") : T("footer.help_show")),
-                ("onClick", "help"), ("width", 128), ("height", 30))
-        })));
-
-        if (showHelp)
-        {
-            nodes.Add(J(("type", "text"), ("autoHeight", true), ("wrap", true), ("text", T("help.body")),
-                ("style", J(("color", "@text.secondary"), ("fontSize", 12)))));
-        }
+        nodes.Add(MorePanel());
 
         lastPatchedFill = fillPct;
-        lastPatchedPeak = peakPct;
-        lastPatchedTelemetry = telemetry;
-        lastPatchedBadge = badgeText;
+        lastPatchedStats = statsText;
+        lastPatchedStatus = statusLabel;
 
         var state = J(
-            ("badge_text", badgeText),
+            ("status_text", statusLabel),
             ("fill_pct", fillPct),
-            ("peak_pct", peakPct),
-            ("telemetry", telemetry),
-            ("source_mode", ModeLabel(sourceMode)),
+            ("stats_text", statsText),
+            ("replay_sec", DurationSegmentLabel(replaySeconds)),
             ("multi_mode", MultiLabel(multiTrackMode)),
-            ("window_sec", $"{windowSeconds}s"),
-            ("default_save", SaveOptLabel()),
             ("wav_format", mono ? T("format.mono") : T("format.stereo")),
             ("trim_silence", trimSilence),
             ("osd_notify", osdNotify),
             ("retention", RetentionLabel()),
-            ("settings_open", settingsExpanded));
+            ("more_open", moreExpanded));
 
         var ui = J(
             ("slot", "main.sidebar"),
@@ -879,7 +833,7 @@ internal sealed class App(Stream pipe)
             ("titles", J(("zh-CN", "音频时光机"), ("zh-TW", "音訊時光機"), ("en-US", "Audio Replay"))),
             ("nav", J(("icon", "History"))),
             ("state", state),
-            ("root", J(("type", "scroll"), ("padding", 16), ("gap", 10), ("children", nodes))));
+            ("root", J(("type", "scroll"), ("padding", 16), ("gap", 12), ("children", nodes))));
 
         await Send(J(("type", "ui.set_view"), ("id", ViewId), ("ui", ui)));
         await UpdateNavBadge(isLive);
@@ -890,31 +844,27 @@ internal sealed class App(Stream pipe)
     {
         if (suspended) return;
         double nowMs = MonoClock.NowMs;
-        var (stats, _, badgeText, _, isLive) = ComputeOverview(nowMs);
-        double fillPct = Math.Clamp(Math.Round(stats.AudibleSeconds / windowSeconds * 100.0, 1), 0, 100);
-        double peakPct = Math.Clamp(Math.Round(stats.Peak * 100.0, 1), 0, 100);
-        string telemetry = F("telemetry.fmt", stats.AudibleSeconds, windowSeconds, WavStorage.FormatBytes(TotalRamBytes()));
+        var (stats, _, statusLabel, _, isLive) = ComputeOverview(nowMs);
+        double fillPct = Math.Clamp(Math.Round(stats.AudibleSeconds / replaySeconds * 100.0, 1), 0, 100);
+        string statsText = FormatStatsLine(stats);
 
         if (Math.Abs(fillPct - lastPatchedFill) < 0.2 &&
-            Math.Abs(peakPct - lastPatchedPeak) < 1.0 &&
-            telemetry == lastPatchedTelemetry &&
-            badgeText == lastPatchedBadge)
+            statsText == lastPatchedStats &&
+            statusLabel == lastPatchedStatus)
         {
             return;
         }
         lastPatchedFill = fillPct;
-        lastPatchedPeak = peakPct;
-        lastPatchedTelemetry = telemetry;
-        lastPatchedBadge = badgeText;
+        lastPatchedStats = statsText;
+        lastPatchedStatus = statusLabel;
 
         await Send(J(
             ("type", "ui.patch_state"),
             ("id", ViewId),
             ("ui", J(
-                ("badge_text", badgeText),
+                ("status_text", statusLabel),
                 ("fill_pct", fillPct),
-                ("peak_pct", peakPct),
-                ("telemetry", telemetry)))));
+                ("stats_text", statsText)))));
         await UpdateNavBadge(isLive);
     }
 
@@ -928,12 +878,9 @@ internal sealed class App(Stream pipe)
         }
 
         double nowMs = MonoClock.NowMs;
-        int durSec = requestedSeconds <= 0
-            ? (defaultSaveSeconds > 0 ? Math.Min(defaultSaveSeconds, windowSeconds) : windowSeconds)
-            : Math.Clamp(requestedSeconds, 1, windowSeconds);
+        int durSec = requestedSeconds <= 0 ? replaySeconds : Math.Clamp(requestedSeconds, 1, replaySeconds);
         double durMs = durSec * 1000.0;
 
-        // Snapshot PCM quickly on main loop (< 1 ms) so audio ingestion never stalls.
         var snapshots = new List<(string Label, TrackSnapshot Snap)>();
         bool mixTogether = false;
 
@@ -967,7 +914,7 @@ internal sealed class App(Stream pipe)
                         snapshots.Add((best.Label, snap));
                 }
             }
-            else // routed_mix or routed_separate
+            else
             {
                 mixTogether = resolved == "routed_mix";
                 var targets = routedTracks.Where(t => !t.IsClosed).ToList();
@@ -1053,9 +1000,7 @@ internal sealed class App(Stream pipe)
     string ResolveSaveMode(string sourceOverride, double nowMs)
     {
         if (sourceOverride is "device" or "routed_mix" or "routed_separate") return sourceOverride;
-        if (sourceMode == "device") return "device";
-        if (sourceMode == "routed") return multiTrackMode == "separate" ? "routed_separate" : "routed_mix";
-        // auto mode
+        if (routedOnly) return multiTrackMode == "separate" ? "routed_separate" : "routed_mix";
         if (HasLiveRoutedTracks()) return multiTrackMode == "separate" ? "routed_separate" : "routed_mix";
         var rescued = routedTracks.Where(t => t.IsClosed && nowMs - t.ClosedAtMs <= 20_000.0)
             .OrderByDescending(t => t.LastAudibleEndMs).FirstOrDefault();
@@ -1141,7 +1086,6 @@ internal sealed class App(Stream pipe)
         pendingTapOpened++;
         openingTap = (stream, map, sig);
 
-        // Start consuming immediately so no initial packets are lost while awaiting reply.
         try
         {
             var next = new RingConsumer(stream, map, sig, deviceTrack, err =>
@@ -1209,10 +1153,8 @@ internal sealed class App(Stream pipe)
         double nowMs = MonoClock.NowMs;
         ReplayTrack? track = null;
         if (src.StartsWith("app:", StringComparison.Ordinal))
-        {
-            // Re-attach seamlessly if the same app restarted its WASAPI session recently.
             track = routedTracks.FirstOrDefault(t => t.IsClosed && t.Key == src && nowMs - t.ClosedAtMs <= 10_000.0);
-        }
+
         if (track != null)
         {
             track.ClosedAtMs = 0;
@@ -1230,7 +1172,7 @@ internal sealed class App(Stream pipe)
                 routedTracks.Remove(victim);
             }
             string key = src.StartsWith("app:", StringComparison.Ordinal) ? src : stream;
-            track = new ReplayTrack(key, label, kind, group, windowSeconds) { ActiveStreamId = stream };
+            track = new ReplayTrack(key, label, kind, group, replaySeconds) { ActiveStreamId = stream };
             routedTracks.Insert(0, track);
         }
 
@@ -1262,7 +1204,7 @@ internal sealed class App(Stream pipe)
             consumer.Dispose();
             consumer.Track.ActiveStreamId = null;
             consumer.Track.ClosedAtMs = MonoClock.NowMs;
-            if (sourceMode == "auto" && !HasLiveRoutedTracks())
+            if (!routedOnly && !HasLiveRoutedTracks())
                 autoTapResumeAtMs = MonoClock.NowMs + 1500.0;
             await View();
             return;
@@ -1378,8 +1320,7 @@ internal sealed class App(Stream pipe)
 
     async Task HandleTrayEvent(JsonElement j)
     {
-        string value = Wire.Str(j, "value");
-        switch (value)
+        switch (Wire.Str(j, "value"))
         {
             case "save_now":
                 await StartSaveAsync(0, "auto", showOsd: true);
@@ -1422,14 +1363,15 @@ internal sealed class App(Stream pipe)
         {
             switch (node)
             {
-                case "source_mode":
-                    string nextMode = val == T("mode.device") ? "device" : val == T("mode.routed") ? "routed" : "auto";
-                    if (nextMode != sourceMode)
+                case "replay_sec":
+                    int nextSec = ParseDurationSegment(val);
+                    if (nextSec != replaySeconds)
                     {
-                        sourceMode = nextMode;
-                        autoTapResumeAtMs = 0;
+                        replaySeconds = nextSec;
+                        deviceTrack.SetWindowSeconds(replaySeconds);
+                        foreach (var tr in routedTracks) tr.SetWindowSeconds(replaySeconds);
                         SaveSettings();
-                        await ReconcileTapAsync();
+                        await SyncTrayMenu(fullRebuild: false);
                         await View();
                     }
                     return;
@@ -1454,32 +1396,6 @@ internal sealed class App(Stream pipe)
                     }
                     return;
 
-                case "window_sec":
-                    int nextWin = val switch { "15s" => 15, "30s" => 30, "120s" => 120, "300s" => 300, _ => 60 };
-                    if (nextWin != windowSeconds)
-                    {
-                        windowSeconds = nextWin;
-                        if (defaultSaveSeconds > windowSeconds) defaultSaveSeconds = 0;
-                        deviceTrack.SetWindowSeconds(windowSeconds);
-                        foreach (var tr in routedTracks) tr.SetWindowSeconds(windowSeconds);
-                        SaveSettings();
-                        await SyncTrayMenu(fullRebuild: false);
-                        await View();
-                    }
-                    return;
-
-                case "default_save":
-                    int nextSave = val switch { "15s" => 15, "30s" => 30, "60s" => 60, _ => 0 };
-                    if (nextSave > windowSeconds) nextSave = 0;
-                    if (nextSave != defaultSaveSeconds)
-                    {
-                        defaultSaveSeconds = nextSave;
-                        SaveSettings();
-                        await SyncTrayMenu(fullRebuild: false);
-                        await View();
-                    }
-                    return;
-
                 case "hotkey_bind":
                     if (HotkeyCodec.TryParse(val, out _, out _, out string norm))
                     {
@@ -1490,7 +1406,7 @@ internal sealed class App(Stream pipe)
                     }
                     else
                     {
-                        hotkeyHintKey = "settings.hotkey_need_mod";
+                        hotkeyHintKey = "hotkey.need_mod";
                     }
                     await View();
                     return;
@@ -1517,24 +1433,21 @@ internal sealed class App(Stream pipe)
                 case "trim_silence":
                     trimSilence = val is "true" or "True" or "1";
                     SaveSettings();
-                    await View();
                     return;
 
                 case "osd_notify":
                     osdNotify = val is "true" or "True" or "1";
                     SaveSettings();
-                    await View();
                     return;
 
                 case "retention":
                     retentionLimit = val == T("ret.50") ? 50 : val == T("ret.100") ? 100 : 0;
                     SaveSettings();
-                    await View();
                     return;
 
-                case "settings_open":
+                case "more_open":
                 case "@collapse":
-                    settingsExpanded = val is "true" or "True" or "1";
+                    moreExpanded = val is "true" or "True" or "1";
                     return;
             }
             return;
@@ -1547,24 +1460,19 @@ internal sealed class App(Stream pipe)
             case "save_primary":
                 await StartSaveAsync(0, "auto", showOsd: true);
                 return;
-            case "save_15":
-                await StartSaveAsync(15, "auto", showOsd: true);
-                return;
-            case "save_30":
-                await StartSaveAsync(30, "auto", showOsd: true);
-                return;
-            case "save_60":
-                await StartSaveAsync(60, "auto", showOsd: true);
-                return;
-            case "save_all":
-                await StartSaveAsync(windowSeconds, "auto", showOsd: true);
-                return;
             case "pause_toggle":
                 await TogglePauseAsync();
                 return;
             case "clear_buf":
                 ClearAllBuffers();
                 SetStatus(T("msg.cleared"));
+                await View();
+                return;
+            case "routed_only":
+                routedOnly = !routedOnly;
+                autoTapResumeAtMs = 0;
+                SaveSettings();
+                await ReconcileTapAsync();
                 await View();
                 return;
             case "hotkey_clear":
@@ -1574,27 +1482,15 @@ internal sealed class App(Stream pipe)
                 await SyncHotkeyAsync();
                 await View();
                 return;
-            case "folder_reset":
-                customSaveFolder = "";
-                SaveSettings();
-                await View();
-                return;
             case "open_folder":
+            case "clips_open_folder":
                 string folder = EffectiveSaveFolder();
                 try { Directory.CreateDirectory(folder); } catch { }
                 if (!NativeShell.OpenFolder(folder))
+                {
                     SetStatus(T("err.folder_unwritable"), failed: true);
-                await View();
-                return;
-            case "refresh":
-                clips.RemoveAll(c => !File.Exists(c.FullPath));
-                WavStorage.SaveHistory(dataDir, clips);
-                await ReconcileTapAsync();
-                await View();
-                return;
-            case "help":
-                showHelp = !showHelp;
-                await View();
+                    await View();
+                }
                 return;
         }
 
@@ -1687,8 +1583,6 @@ internal sealed class App(Stream pipe)
             FullMode = BoundedChannelFullMode.Wait
         });
 
-        // Dedicated reader loop keeps a ReadFile always posted on the duplex named pipe,
-        // preventing 0-buffer Windows named pipe deadlocks during multi-frame bursts.
         var readerTask = Task.Run(async () =>
         {
             try
@@ -1721,7 +1615,6 @@ internal sealed class App(Stream pipe)
 
             for (;;)
             {
-                // Drain queued async completions (save results, preview stop, consumer faults).
                 while (callbacks.TryDequeue(out var cb)) await cb();
 
                 long now = Environment.TickCount64;
@@ -1745,8 +1638,7 @@ internal sealed class App(Stream pipe)
                     {
                         using var doc = JsonDocument.Parse(line);
                         var j = doc.RootElement;
-                        string type = Wire.Str(j, "type");
-                        switch (type)
+                        switch (Wire.Str(j, "type"))
                         {
                             case "configure":
                                 var nextLang = Strings.Parse(Wire.Str(j, "language"));
@@ -1807,7 +1699,15 @@ internal sealed class App(Stream pipe)
 
                             case "ui.resume" when registered && Wire.Str(j, "id") == ViewId:
                                 suspended = false;
-                                await PatchLiveTelemetry();
+                                if (clips.RemoveAll(c => !File.Exists(c.FullPath)) > 0)
+                                {
+                                    WavStorage.SaveHistory(dataDir, clips);
+                                    await View();
+                                }
+                                else
+                                {
+                                    await PatchLiveTelemetry();
+                                }
                                 break;
 
                             case "open" when registered:
@@ -1838,7 +1738,6 @@ internal sealed class App(Stream pipe)
                     pendingRead = incoming.Reader.WaitToReadAsync().AsTask();
                 }
 
-                // Drain any callbacks posted while awaiting
                 while (callbacks.TryDequeue(out var cb)) await cb();
 
                 now = Environment.TickCount64;

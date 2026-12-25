@@ -45,15 +45,15 @@
       "version": "1.0.0",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-x64.srplugin",
-      "sha256": "9a8963d9be965d9aa84dec8dcda704a6d2b299dcf1f429dbb6f22662d0fcb7d9",
-      "notes": "Windows x64 zero-dependency Native AOT (1.21 MiB): zero-config default playback endpoint loopback with seamless CoreAudio device-switch handoff, isolated multi-app/group canvas capture with 90s closed-app rescue window, sparse wall-clock RAM buffer (silent spans allocate ~0 B), soft-limited mix or separate-track WAV export with smart silence trimming & atomic writes, global hotkey, tray quick actions, automation action, OSD toast, and built-in WASAPI preview/locate/rename/delete. Isolated Windows fixture verified 32 assertions including pipe handshake, live trilingual UI, audio.tap, routed capture, mix/mono WAV binaries, flow:pause/resume, rescue save, prompt/confirm dialogs, privacy clear, and 3 ms clean exit (no real-host listening or fullscreen game test)."
+      "sha256": "0e2b0777f65b864af5d063924d98baee2e929855b747e6ac8d0497350d37bbc6",
+      "notes": "Windows x64 zero-dependency Native AOT (1.19 MiB): streamlined native SonicRoute UI (unified replay length, direct source/hotkey/folder controls, pure native cards), zero-config default playback endpoint loopback with seamless CoreAudio device-switch handoff, isolated multi-app/group canvas capture with 90s closed-app rescue window, sparse wall-clock RAM buffer, soft-limited mix or separate-track WAV export with smart silence trimming & atomic writes, global hotkey, tray quick actions, automation action, OSD toast, and built-in WASAPI preview/locate/rename/delete. Isolated Windows fixture verified 33 assertions including 3 ms clean exit (no real-host listening or fullscreen game test)."
     },
     {
       "version": "1.0.0",
       "arch": "arm64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/audio.replay-v1.0.0/AudioReplay-1.0.0-win-arm64.srplugin",
-      "sha256": "a66cba34a42dd66cc80c5a57d580d7eb0ff2af0abe5f326d3176ed3101ca3fe6",
-      "notes": "Windows ARM64 zero-dependency Native AOT (1.16 MiB): matches x64 v1.0.0 features. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
+      "sha256": "b83d9ff13bca4dde5ed252a297d56e6e129b5a6e0d437bb590d970fcf130ebcf",
+      "notes": "Windows ARM64 zero-dependency Native AOT (1.14 MiB): matches x64 v1.0.0 features. Verified via Native AOT cross-build, ARM64 PE header check (0xAA64), and manifest/package validation (not hardware-tested on an ARM64 device)."
     }
   ]
 }
