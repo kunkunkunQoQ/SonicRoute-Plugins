@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { categories, check, entries, featuredEntries, latest, root } from './catalog.mjs';
 
-const list = entries();
-const featured = featuredEntries(list);
 const catMap = new Map(categories.map(c => [c.id, c]));
 const start = '<!-- PLUGINS:START -->', end = '<!-- PLUGINS:END -->';
 
@@ -29,7 +29,7 @@ function sourceLink(e, zh) {
   return `[${zh ? '源码' : 'Source'}](${href})`;
 }
 
-function render(lang) {
+export function render(lang, list, featured) {
   const zh = lang === 'zh-CN';
   const catLabel = id => {
     const cat = catMap.get(id);
@@ -82,7 +82,12 @@ function render(lang) {
   }
 
   const groups = new Map(categories.map(cat => [cat.id, list.filter(e => e.category === cat.id)]));
-  const nav = categories.map(cat => `${cat.emoji} [${cat[lang]}](#cat-${cat.id}) (${groups.get(cat.id).length})`).join(' · ');
+  const nav = categories.map(cat => {
+    const count = groups.get(cat.id).length;
+    return count > 0
+      ? `${cat.emoji} [${cat[lang]}](#cat-${cat.id}) (${count})`
+      : `${cat.emoji} ${cat[lang]} (0)`;
+  }).join(' · ');
   lines.push('<a name="plugin-categories"></a>', '', zh ? '## 📂 插件分类' : '## 📂 Browse by Category', '', nav, '');
   if (!list.length) {
     lines.push(
@@ -112,18 +117,23 @@ function render(lang) {
   return lines.join('\n').trimEnd() + '\n';
 }
 
-for (const [file, lang] of [['README.md', 'zh-CN'], ['README.en.md', 'en-US']]) {
-  const before = readFileSync(root + file, 'utf8');
-  const from = before.indexOf(start), to = before.indexOf(end);
-  check(from >= 0 && to > from && before.lastIndexOf(start) === from && before.lastIndexOf(end) === to, `${file}: invalid markers`);
-  const nl = before.includes('\r\n') ? '\r\n' : '\n';
-  const after = before.slice(0, from + start.length) + nl + nl + render(lang).replaceAll('\n', nl) + nl + before.slice(to);
-  if (after === before) console.log(`${file} is up to date.`);
-  else if (process.argv.includes('--check')) {
-    console.error(`${file} is stale. Run node scripts/render-readme.mjs`);
-    process.exitCode = 1;
-  } else {
-    writeFileSync(root + file, after);
-    console.log(`Updated ${file}.`);
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const list = entries();
+  const featured = featuredEntries(list);
+  for (const [file, lang] of [['README.md', 'zh-CN'], ['README.en.md', 'en-US']]) {
+    const before = readFileSync(root + file, 'utf8');
+    const from = before.indexOf(start), to = before.indexOf(end);
+    check(from >= 0 && to > from && before.lastIndexOf(start) === from && before.lastIndexOf(end) === to, `${file}: invalid markers`);
+    const nl = before.includes('\r\n') ? '\r\n' : '\n';
+    const after = before.slice(0, from + start.length) + nl + nl + render(lang, list, featured).replaceAll('\n', nl) + nl + before.slice(to);
+    if (after === before) console.log(`${file} is up to date.`);
+    else if (process.argv.includes('--check')) {
+      console.error(`${file} is stale. Run node scripts/render-readme.mjs`);
+      process.exitCode = 1;
+    } else {
+      writeFileSync(root + file, after);
+      console.log(`Updated ${file}.`);
+    }
   }
 }

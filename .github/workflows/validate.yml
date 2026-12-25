@@ -1,8 +1,19 @@
 name: Validate registry
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly audit to detect broken external release links or modified assets.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -15,5 +26,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: node scripts/validate.mjs --online
-      - run: node scripts/render-readme.mjs --check
+      - name: Run script tests
+        run: node --test scripts/tests.mjs
+      - name: Validate registry, templates, official sources, and latest releases
+        run: node scripts/validate.mjs --online
+      - name: Check rendered README lists
+        run: node scripts/render-readme.mjs --check

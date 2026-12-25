@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🎧 SonicRoute 主仓问题反馈 · SonicRoute Host Issues
+    url: https://github.com/kunkunkunQoQ/SonicRoute/issues
+    about: 反馈 SonicRoute 本体故障或宿主插件引擎问题 · Report SonicRoute app or plugin host bugs
+  - name: 💬 社区讨论与求助 · Discussions & Q&A
+    url: https://github.com/kunkunkunQoQ/SonicRoute/discussions
+    about: 插件使用交流、开发提问或创意讨论 · Ask questions or discuss plugin ideas
+  - name: 📖 插件协议文档 · Plugin Protocol (API 1)
+    url: https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/PLUGIN_PROTOCOL.md
+    about: 查看完整宿主协议、权限、UI 控件与 DSP ABI · Read the full SonicRoute 2.20+ plugin specification
+  - name: 🤖 AI 插件速查页 · AI Plugin Guide
+    url: https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/AI_PLUGIN_GUIDE.md
+    about: 配合 AI 助手快速开发原生插件 · Quick reference for building plugins with AI assistants

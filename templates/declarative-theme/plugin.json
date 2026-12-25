@@ -2,8 +2,19 @@
   "api": 1,
   "id": "starter.declarative-theme",
   "name": "Quick access",
-  "names": { "zh-CN": "快捷操作" },
+  "names": {
+    "zh-CN": "快捷操作",
+    "en-US": "Quick access"
+  },
+  "description": "Teal theme override with a native sidebar page for quick navigation.",
+  "descriptions": {
+    "zh-CN": "青绿色主题覆写与侧边栏快捷跳转页（纯声明式 JSON，无子进程）。",
+    "en-US": "Teal theme override with a native sidebar page for quick navigation."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "any",
   "runtime": "declarative",
   "permissions": ["ui.visuals", "ui.page"],
   "ui": {

@@ -1,39 +1,56 @@
 import json
 import os
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 
 prefix = "\\\\.\\pipe\\"
 name = os.environ["SR_PLUGIN_PIPE"]
 stop = Event()
+tx_lock = Lock()
 
 
-def send(kind, **fields):
-    tx.write((json.dumps({"type": kind, **fields}) + "\n").encode("utf-8"))
+def send(tx, kind, **fields):
+    payload = (json.dumps({"type": kind, **fields}) + "\n").encode("utf-8")
+    with tx_lock:
+        if stop.is_set():
+            return
+        tx.write(payload)
 
 
-def heartbeat():
+def heartbeat(tx):
     while not stop.wait(4):
-        send("heartbeat")
+        try:
+            send(tx, "heartbeat")
+        except OSError:
+            stop.set()
+            break
 
 
 with open(prefix + name, "r+b", buffering=0) as tx:
-    send("hello", api=1, token=os.environ["SR_PLUGIN_TOKEN"], verb="split")
+    send(tx, "hello", api=1, token=os.environ["SR_PLUGIN_TOKEN"], verb="split")
     ack = json.loads(tx.readline())
-    if ack["type"] != "split" or ack["map"] != name + ".rx":
+    if ack.get("type") != "split" or ack.get("map") != name + ".rx":
         raise RuntimeError("Expected split-pipe acknowledgement")
 
     with open(prefix + ack["map"], "rb") as rx:
-        config = json.loads(rx.readline())
-        if config["type"] != "configure":
-            raise RuntimeError("Expected configure")
-        send("register", nodes=[])
-        send("osd.show", id="ready", text="Python ready")
-        timer = Thread(target=heartbeat)
-        timer.start()
+        registered = False
+        timer = Thread(target=heartbeat, args=(tx,), daemon=True)
         try:
-            for line in rx:
-                if json.loads(line)["type"] == "shutdown":
+            for raw in rx:
+                line = raw.strip()
+                if not line:
+                    continue
+                message = json.loads(line)
+                msg_type = message.get("type")
+                if msg_type == "shutdown":
                     break
+                if msg_type == "configure" and not registered:
+                    registered = True
+                    send(tx, "register", nodes=[])
+                    send(tx, "osd.show", id="ready", text="Python ready")
+                    timer.start()
+        except OSError:
+            pass
         finally:
             stop.set()
-            timer.join()
+            if timer.is_alive():
+                timer.join(timeout=1)

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SonicRoute featured plugins list",
+  "description": "Maintainer-curated list of featured plugin IDs shown at the top of README.md and README.en.md.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id"],
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\\.|$))(?!.*\\.\\.)(?!.*\\.$)[a-z][a-z0-9._-]*$"
+      },
+      "reason": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        }
+      }
+    }
+  }
+}

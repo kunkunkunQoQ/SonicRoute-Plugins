@@ -2,19 +2,35 @@
   "api": 1,
   "id": "starter.hybrid-template",
   "name": "Hybrid starter",
+  "names": {
+    "zh-CN": "混合包起步模板",
+    "en-US": "Hybrid starter"
+  },
+  "description": "Hybrid plugin combining a Node.js native sidebar UI with a paired native C DSP DLL.",
+  "descriptions": {
+    "zh-CN": "结合 Node.js 原生侧栏界面与同包 C 原生 DSP DLL 的混合插件模板。",
+    "en-US": "Hybrid plugin combining a Node.js native sidebar UI with a paired native C DSP DLL."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "x64",
   "runtime": "hybrid",
   "entry": "main.mjs",
   "dspEntry": "gain.dll",
   "permissions": [
-    "osd.show",
+    "ui.page",
     "audio_dsp"
   ],
   "nodes": [
     {
       "id": "gain",
       "kind": "audio_dsp",
-      "name": "Gain"
+      "name": "Gain",
+      "names": {
+        "zh-CN": "增益",
+        "en-US": "Gain"
+      }
     }
   ]
 }

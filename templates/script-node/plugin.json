@@ -2,7 +2,19 @@
   "api": 1,
   "id": "starter.script-node",
   "name": "Node.js starter",
+  "names": {
+    "zh-CN": "Node.js 起步模板",
+    "en-US": "Node.js starter"
+  },
+  "description": "Minimal Node.js 20+ process plugin over an asynchronous duplex named pipe.",
+  "descriptions": {
+    "zh-CN": "基于异步双工命名管道的最小 Node.js 20+ 进程插件模板。",
+    "en-US": "Minimal Node.js 20+ process plugin over an asynchronous duplex named pipe."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "any",
   "runtime": "process",
   "entry": "main.mjs",
   "permissions": [

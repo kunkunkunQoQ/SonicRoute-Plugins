@@ -2,7 +2,19 @@
   "api": 1,
   "id": "starter.script-python",
   "name": "Python starter",
+  "names": {
+    "zh-CN": "Python 起步模板",
+    "en-US": "Python starter"
+  },
+  "description": "Minimal Python 3 process plugin using split named pipes and heartbeat.",
+  "descriptions": {
+    "zh-CN": "使用双工拆分命名管道与心跳机制的最小 Python 3 进程插件模板。",
+    "en-US": "Minimal Python 3 process plugin using split named pipes and heartbeat."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "any",
   "runtime": "process",
   "entry": "main.py",
   "permissions": [

@@ -2,11 +2,14 @@ name: Sync plugin lists
 on:
   push:
     branches: [main]
-    paths: ['plugins/**', 'featured.json']
+    paths: ['plugins/**', 'featured.json', 'scripts/render-readme.mjs', 'scripts/catalog.mjs']
+  workflow_dispatch:
 
 permissions:
   contents: write
-concurrency: sync-plugin-lists
+concurrency:
+  group: sync-plugin-lists
+  cancel-in-progress: false
 
 jobs:
   sync:

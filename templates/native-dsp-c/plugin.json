@@ -2,7 +2,19 @@
   "api": 1,
   "id": "starter.native-dsp-c",
   "name": "C DSP starter",
+  "names": {
+    "zh-CN": "C 原生 DSP 起步模板",
+    "en-US": "C DSP starter"
+  },
+  "description": "Minimal native C DSP DLL with real-time gain/bypass controls, response curve, and v1 fallback.",
+  "descriptions": {
+    "zh-CN": "带实时增益与旁路参数、响应曲线和 v1 回退入口的最小 C 原生 DSP 模板。",
+    "en-US": "Minimal native C DSP DLL with real-time gain/bypass controls, response curve, and v1 fallback."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "x64",
   "runtime": "native_dsp",
   "entry": "gain.dll",
   "permissions": [
@@ -12,7 +24,11 @@
     {
       "id": "gain",
       "kind": "audio_dsp",
-      "name": "Gain"
+      "name": "Gain",
+      "names": {
+        "zh-CN": "增益",
+        "en-US": "Gain"
+      }
     }
   ]
 }

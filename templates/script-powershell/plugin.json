@@ -2,7 +2,19 @@
   "api": 1,
   "id": "starter.script-powershell",
   "name": "PowerShell starter",
+  "names": {
+    "zh-CN": "PowerShell 起步模板",
+    "en-US": "PowerShell starter"
+  },
+  "description": "Minimal PowerShell process plugin using split named pipes (Windows PowerShell 5.1 or pwsh).",
+  "descriptions": {
+    "zh-CN": "使用双工拆分命名管道的最小 PowerShell 进程插件模板（兼容 PS 5.1 与 pwsh）。",
+    "en-US": "Minimal PowerShell process plugin using split named pipes (Windows PowerShell 5.1 or pwsh)."
+  },
   "version": "1.0.0",
+  "minHostVersion": "2.20",
+  "editions": ["Full", "Lite"],
+  "arch": "any",
   "runtime": "process",
   "entry": "main.ps1",
   "permissions": [
