@@ -8,10 +8,10 @@
     "zh-TW": "裝置跟播",
     "en-US": "Endpoint Mirror"
   },
-  "summary": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64).",
+  "summary": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64).",
   "summaries": {
-    "zh-CN": "选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（适用于 SonicRoute 2.20 Beta，Windows x64）。",
-    "en-US": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64)."
+    "zh-CN": "选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，支持独立音量、静音、设备交换与缓冲档位，不改默认设备或应用路由（适用于 SonicRoute 2.20+，Windows x64 / ARM64）。",
+    "en-US": "Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64)."
   },
   "author": "kunkunkunQoQ",
   "repo": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins",
@@ -32,22 +32,23 @@
   ],
   "tags": [
     "wasapi",
-    "loopback"
+    "loopback",
+    "native-aot"
   ],
   "releases": [
     {
       "version": "1.2.3",
       "arch": "x64",
       "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin",
-      "sha256": "2a2566fc350f48e69b79d87dd36db4cbf6144e550a26343d55d13bf3d0716410",
-      "notes": "Windows x64 Native AOT, no separate .NET runtime. Isolated Windows tests verified the named pipe, real WASAPI output initialization and silent shared-ring PCM. No physical listening or latency benchmark."
+      "sha256": "3c94956c30da3405cfc64ab31da485514616bd900548981454bf424e2920fe22",
+      "notes": "Windows x64 zero-dependency Native AOT (992 KiB): internal hidden tap sink, native device_picker, trilingual UI (zh-CN/zh-TW/en-US), 0-200% smooth gain & mute, swap button, 3 buffer presets, live peak & extended ring telemetry, and sidebar LIVE badge. Isolated Windows fixture verified named pipe, language switch, real WASAPI render, shared-ring PCM, telemetry, and <500 ms exit (no physical listening/latency benchmark)."
     },
     {
-      "version": "1.2.2",
-      "arch": "x64",
-      "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.2/EndpointMirror-1.2.2-win-x64.srplugin",
-      "sha256": "ed6c783f31837992880011b3076a61cf7d94da3e9abe4cc08e25dd7c0e78f9a0",
-      "notes": "1.2.2: verifies host source identifier and stops if a selected endpoint disconnects on refresh (targets SonicRoute 2.20 Beta, Windows x64). Build, offline protocol, ring-buffer, and layout checks passed against Beta e57dd73; maintainer confirmed testing completed (not a full hardware-matrix verification)."
+      "version": "1.2.3",
+      "arch": "arm64",
+      "url": "https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin",
+      "sha256": "25cce58d88b4126a79134e8f646add623a7b063d7e6378b054d551a472c695e2",
+      "notes": "Windows ARM64 zero-dependency Native AOT (950 KiB): matches x64 v1.2.3 features. Verified via Native AOT cross-build, ARM64 PE header check, and manifest/package validation (not hardware-tested on an ARM64 device)."
     }
   ]
 }

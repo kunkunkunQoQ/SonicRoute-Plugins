@@ -27,13 +27,13 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 | 插件与源码 | 简介 | 分类 | 最低版本 | 能力标签 | 下载 |
 | --- | --- | --- | --- | --- | --- |
-| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · [源码](official/endpoint.mirror.tap/) | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（适用于 SonicRoute 2.20 Beta，Windows x64）。 | [🤖 路由与自动化](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · [源码](official/endpoint.mirror.tap/) | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，支持独立音量、静音、设备交换与缓冲档位，不改默认设备或应用路由（适用于 SonicRoute 2.20+，Windows x64 / ARM64）。 | [🤖 路由与自动化](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
 
 <a name="plugin-categories"></a>
 
 ## 📂 插件分类
 
-🎛️ [音频与 DSP](#cat-audio-dsp) (0) · 🤖 [路由与自动化](#cat-routing-automation) (1) · 📊 [界面与监控](#cat-ui-monitoring) (0) · 🎮 [直播与游戏](#cat-streaming-gaming) (0) · 🔗 [外部联动](#cat-integration) (0) · 🛠️ [实用工具](#cat-utilities) (0)
+🎛️ 音频与 DSP (0) · 🤖 [路由与自动化](#cat-routing-automation) (1) · 📊 界面与监控 (0) · 🎮 直播与游戏 (0) · 🔗 外部联动 (0) · 🛠️ 实用工具 (0)
 
 <a name="cat-routing-automation"></a>
 
@@ -41,7 +41,7 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 | 插件 | 简介 | 作者 | 兼容性 | 下载 |
 | --- | --- | --- | --- | --- |
-| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · ⭐ 官方 | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，不改默认设备或应用路由（适用于 SonicRoute 2.20 Beta，Windows x64）。 | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
+| **[设备跟播](plugins/endpoint.mirror.tap/entry.json)** · ⭐ 官方 | 选择原播放设备和跟播设备后，通过宿主端点环回与 WASAPI 共享模式跟播声音，支持独立音量、静音、设备交换与缓冲档位，不改默认设备或应用路由（适用于 SonicRoute 2.20+，Windows x64 / ARM64）。 | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
 
 <!-- PLUGINS:END -->
 
@@ -61,15 +61,15 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 ### 🏁 快速上手
 
-1. **下载安装包。** 从上方列表中选择适合当前宿主架构（`any`、`x64` 或 `arm64`）的 `.srplugin` 下载，拖入 SonicRoute 的「插件」页。开发时也可以直接拖入根目录包含 `plugin.json` 的文件夹。
-2. **核对权限与哈希。** 点击条目名称查看 `entry.json`，确认发布者、SHA-256、版本、运行时及请求的权限。导入相同 ID 的包会覆盖已安装版本。
-3. **手动启用。** 首次安装的插件默认停用。确认信任后点击「启用」。脚本插件需要本机已安装对应解释器，DSP 插件还需在插件卡片上选择处理目标。
+1. **下载安装包。** 从上方列表中选择适合当前宿主架构（`any`、`x64` 或 `arm64`）的 `.srplugin` 下载，拖入 SonicRoute 的「插件」页（支持多选与混合拖放最多 64 项）。开发时也可以直接拖入根目录包含 `plugin.json` 的文件夹，并在详情页按需开启「目录热重载」。
+2. **核对权限与哈希。** 点击条目名称查看 `entry.json`，确认发布者、SHA-256、版本、运行时及请求的权限。导入相同 ID 的包会覆盖已安装版本（权限扩大或切换运行时须重新授权）。
+3. **手动启用。** 首次安装的插件默认停用。确认信任后点击「启用」。脚本插件需要本机已安装对应解释器，DSP 插件还需在插件卡片上选择处理目标。通过 `.srconfig` 备份配置时，可单独勾选导出插件设置、DSP 参数与持久视图状态（不含包体、私有数据与授权）。
 
 <a name="submit-plugin"></a>
 
 ## 🛠️ 开发与提交插件
 
-你可以从[六套起步模板](templates/)开始，把需求与主仓的 [AI 插件速查页](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) 一起交给 AI 辅助编写，并用[完整协议](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md)核对权限和接口。需要参考实现时可查看[官方源码目录](official/)。
+你可以从[六套起步模板](templates/)开始，配合 [`plugin.schema.json`](schema/plugin.schema.json) 与本地预检 `node scripts/verify-plugin.mjs <目录或包>` 开发；也可以把需求与主仓的 [AI 插件速查页](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/AI_PLUGIN_GUIDE.md) 一起交给 AI 辅助编写，并用[完整协议](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/PLUGIN_PROTOCOL.md)核对权限和接口。需要参考实现时可查看[官方源码目录](official/)。
 
 提交社区插件前，请先将打包好的 `.srplugin` 发布到自己仓库的 GitHub Releases（Tag 为 `<id>-v<version>`），再按[打包与登记指南](CONTRIBUTING.md)提交 `plugins/<id>/entry.json` PR。`featured.json` 由仓库维护者手动管理，社区 PR 不得自荐。
 
@@ -81,7 +81,7 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 - `featured.json`：根目录推荐列表，由仓库维护者手动维护；每项支持 `id` 和可选的 `reason`（`zh-CN` / `en-US`）。
 - 必填字段：`id`、`official`、`name`、`summary`、`author`、`repo`、`license`、`category`、`runtime`、`entryKind`、`editions`、`minHostVersion`、`permissions`、`releases`。
 - 固定分类（`category`）：`audio-dsp`（音频与 DSP）、`routing-automation`（路由与自动化）、`ui-monitoring`（界面与监控）、`streaming-gaming`（直播与游戏）、`integration`（外部联动）、`utilities`（实用工具）。
-- 校验命令：`node scripts/validate.mjs`、`node scripts/render-readme.mjs --check`（发布 Release 后加 `--online`）。
+- 校验命令：`node scripts/verify-plugin.mjs <目录或.srplugin>`、`node --test scripts/tests.mjs`、`node scripts/validate.mjs`、`node scripts/render-readme.mjs --check`（发布 Release 后加 `--online`）。
 
 </details>
 
@@ -115,10 +115,10 @@ SonicRoute 2.20+ · 纯原生架构（无 WebView） · 官方源码开源 · �
 
 | 想了解什么 | 文档 |
 | --- | --- |
-| 打包、登记与 PR 流程 | [打包与登记指南](CONTRIBUTING.md) · [`entry.schema.json`](schema/entry.schema.json) |
+| 打包、登记与 PR 流程 | [打包与登记指南](CONTRIBUTING.md) · [`entry.schema.json`](schema/entry.schema.json) · [`plugin.schema.json`](schema/plugin.schema.json) |
 | 起步模板与官方源码 | [起步模板](templates/) · [官方源码目录](official/) |
-| 宿主协议与 AI 开发指引 | [API 1 协议](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md) · [AI 插件速查页](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) |
-| 反馈问题或推荐插件 | [提交 Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) · [SonicRoute 主仓](https://github.com/kunkunkunQoQ/SonicRoute) |
+| 宿主协议与 AI 开发指引 | [API 1 协议](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/PLUGIN_PROTOCOL.md) · [AI 插件速查页](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/AI_PLUGIN_GUIDE.md) |
+| 安全边界与问题反馈 | [安全政策](SECURITY.md) · [提交 Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) · [SonicRoute 主仓](https://github.com/kunkunkunQoQ/SonicRoute) |
 
 <a name="license"></a>
 

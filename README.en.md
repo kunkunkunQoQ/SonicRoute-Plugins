@@ -27,13 +27,13 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 | Plugin & source | Summary | Category | Min version | Capabilities | Download |
 | --- | --- | --- | --- | --- | --- |
-| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · [Source](official/endpoint.mirror.tap/) | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64). | [🤖 Routing & Automation](#cat-routing-automation) | Full / Lite ≥ 2.20 | `process/exe` `ui.page` `audio_sink` `audio.analysis` `audio.background` | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
 
 <a name="plugin-categories"></a>
 
 ## 📂 Browse by Category
 
-🎛️ [Audio & DSP](#cat-audio-dsp) (0) · 🤖 [Routing & Automation](#cat-routing-automation) (1) · 📊 [UI & Monitoring](#cat-ui-monitoring) (0) · 🎮 [Streaming & Gaming](#cat-streaming-gaming) (0) · 🔗 [Integrations](#cat-integration) (0) · 🛠️ [Utilities](#cat-utilities) (0)
+🎛️ Audio & DSP (0) · 🤖 [Routing & Automation](#cat-routing-automation) (1) · 📊 UI & Monitoring (0) · 🎮 Streaming & Gaming (0) · 🔗 Integrations (0) · 🛠️ Utilities (0)
 
 <a name="cat-routing-automation"></a>
 
@@ -41,7 +41,7 @@ No featured plugins yet. The featured list is curated by repository maintainers 
 
 | Plugin | Summary | Author | Compatibility | Download |
 | --- | --- | --- | --- | --- |
-| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output without changing defaults or app routing (SonicRoute 2.20 Beta, Windows x64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) |
+| **[Endpoint Mirror](plugins/endpoint.mirror.tap/entry.json)** · ⭐ Official | Mirror audio from one playback device to another via host endpoint loopback and WASAPI shared output with independent gain, mute, and latency presets (SonicRoute 2.20+, Windows x64 / ARM64). | kunkunkunQoQ | Full / Lite ≥ 2.20 | v1.2.3 · [x64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-x64.srplugin) · [arm64](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/releases/download/endpoint.mirror.tap-v1.2.3/EndpointMirror-1.2.3-win-arm64.srplugin) |
 
 <!-- PLUGINS:END -->
 
@@ -61,15 +61,15 @@ Plugin packages are distributed from their own GitHub Releases. Download the `.s
 
 ### 🏁 Quick start
 
-1. **Download the package.** Pick the `.srplugin` matching your host architecture (`any`, `x64`, or `arm64`) from the lists above and drag it onto SonicRoute's **Plugins** page. During development, you can also drop a folder with `plugin.json` at its root.
-2. **Review permissions and SHA-256.** Click the plugin name to inspect `entry.json`, verifying the publisher, SHA-256, version, runtime, and requested permissions. Importing the same ID replaces the installed copy.
-3. **Enable manually.** Newly installed plugins start disabled. Click **Enable** once you trust the package. Script plugins require the matching interpreter, and DSP plugins need a processing target selected on the plugin card.
+1. **Download the package.** Pick the `.srplugin` matching your host architecture (`any`, `x64`, or `arm64`) from the lists above and drag it onto SonicRoute's **Plugins** page (supports multi-select and mixed drag-and-drop up to 64 items). During development, you can also drop a folder with `plugin.json` at its root and opt in to **directory hot reload** in plugin details.
+2. **Review permissions and SHA-256.** Click the plugin name to inspect `entry.json`, verifying the publisher, SHA-256, version, runtime, and requested permissions. Importing the same ID replaces the installed copy (expanded permissions or runtime changes require re-approval).
+3. **Enable manually.** Newly installed plugins start disabled. Click **Enable** once you trust the package. Script plugins require the matching interpreter, and DSP plugins need a processing target selected on the plugin card. When backing up via `.srconfig`, you can opt in to export plugin settings, DSP parameters, and persisted view state (packages, private data, and approvals are not exported).
 
 <a name="submit-plugin"></a>
 
 ## 🛠️ Develop & Submit a Plugin
 
-Start from one of the [six starter templates](templates/), give your AI assistant the [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) alongside your requirements, and check permissions and interfaces against the [plugin protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md). Browse the [official source directory](official/) for reference implementations.
+Start from one of the [six starter templates](templates/) with [`plugin.schema.json`](schema/plugin.schema.json) and the local pre-flight check `node scripts/verify-plugin.mjs <folder-or-.srplugin>`, give your AI assistant the [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/AI_PLUGIN_GUIDE.md) alongside your requirements, and check permissions and interfaces against the [plugin protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/PLUGIN_PROTOCOL.md). Browse the [official source directory](official/) for reference implementations.
 
 Before submitting a community plugin, publish the packed `.srplugin` to your own repository's GitHub Releases (tag `<id>-v<version>`), then open a PR adding `plugins/<id>/entry.json` following the [packaging and submission guide](CONTRIBUTING.md). `featured.json` is maintained exclusively by repository maintainers; community PRs must not self-nominate.
 
@@ -81,7 +81,7 @@ Before submitting a community plugin, publish the packed `.srplugin` to your own
 - `featured.json`: Root-level featured list curated by maintainers. Each item accepts `id` and optional `reason` (`zh-CN` / `en-US`).
 - Required fields: `id`, `official`, `name`, `summary`, `author`, `repo`, `license`, `category`, `runtime`, `entryKind`, `editions`, `minHostVersion`, `permissions`, `releases`.
 - Fixed categories (`category`): `audio-dsp` (Audio & DSP), `routing-automation` (Routing & Automation), `ui-monitoring` (UI & Monitoring), `streaming-gaming` (Streaming & Gaming), `integration` (Integrations), `utilities` (Utilities).
-- Validation commands: `node scripts/validate.mjs` and `node scripts/render-readme.mjs --check` (add `--online` after publishing the Release).
+- Validation commands: `node scripts/verify-plugin.mjs <folder-or-.srplugin>`, `node --test scripts/tests.mjs`, `node scripts/validate.mjs`, and `node scripts/render-readme.mjs --check` (add `--online` after publishing the Release).
 
 </details>
 
@@ -115,10 +115,10 @@ Exit the affected SonicRoute edition, run `SonicRoute.exe --safe-mode --main` fr
 
 | Topic | Links |
 | --- | --- |
-| Packaging, registration, and PR workflow | [Packaging and submissions](CONTRIBUTING.md) · [`entry.schema.json`](schema/entry.schema.json) |
+| Packaging, registration, and PR workflow | [Packaging and submissions](CONTRIBUTING.md) · [`entry.schema.json`](schema/entry.schema.json) · [`plugin.schema.json`](schema/plugin.schema.json) |
 | Starter templates and official source | [Starter templates](templates/) · [Official source directory](official/) |
-| Host protocol and AI development guide | [API 1 protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/PLUGIN_PROTOCOL.md) · [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/Beta/docs/AI_PLUGIN_GUIDE.md) |
-| Report an issue or suggest a plugin | [Open an Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) · [SonicRoute](https://github.com/kunkunkunQoQ/SonicRoute) |
+| Host protocol and AI development guide | [API 1 protocol](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/PLUGIN_PROTOCOL.md) · [AI plugin guide](https://github.com/kunkunkunQoQ/SonicRoute/blob/master/docs/AI_PLUGIN_GUIDE.md) |
+| Security policy and issue reporting | [Security Policy](SECURITY.md) · [Open an Issue](https://github.com/kunkunkunQoQ/SonicRoute-Plugins/issues/new/choose) · [SonicRoute](https://github.com/kunkunkunQoQ/SonicRoute) |
 
 <a name="license"></a>
 
